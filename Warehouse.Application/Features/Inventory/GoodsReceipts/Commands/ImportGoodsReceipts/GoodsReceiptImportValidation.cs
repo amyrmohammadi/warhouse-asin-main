@@ -33,13 +33,6 @@ internal static class GoodsReceiptImportValidation
                 .Select(receipt => receipt.PageNumber),
             token);
         var existingPageNumbers = storedPageNumbers.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var duplicatedFilePageNumbers = rows
-            .Select(row => row.PageNumber.Trim())
-            .Where(pageNumber => pageNumber.Length > 0)
-            .GroupBy(pageNumber => pageNumber, StringComparer.OrdinalIgnoreCase)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var valid = new List<ValidRow>();
         var errors = new List<GoodsReceiptImportRowError>();
         foreach (var row in rows)
@@ -48,16 +41,14 @@ internal static class GoodsReceiptImportValidation
             var messages = new List<string>();
             if (row.Date is null) messages.Add("تاریخ معتبر نیست؛ تاریخ شمسی یا میلادی با قالب سال/ماه/روز وارد کنید.");
             if (row.Quantity is null or <= 0) messages.Add("تعداد باید عددی بزرگ‌تر از صفر باشد.");
-            else if (row.Quantity >= 1000000000000000m || decimal.Round(row.Quantity.Value, 3) != row.Quantity.Value)
-                messages.Add("تعداد باید حداکثر ۱۵ رقم صحیح و ۳ رقم اعشار داشته باشد.");
+            else if (row.Quantity >= 1000000000000000m || decimal.Round(row.Quantity.Value, 10) != row.Quantity.Value)
+                messages.Add("تعداد باید حداکثر ۱۵ رقم صحیح و 10 رقم اعشار داشته باشد.");
             if (row.Code.Length == 0) messages.Add("کد کالا خالی است.");
             if (row.Deliverer.Length > 200 || TextComparison.CreateCompactKey(row.Deliverer).Length == 0)
                 messages.Add("نام تحویل‌دهنده الزامی است و نباید بیشتر از ۲۰۰ نویسه باشد.");
             if (row.PageNumber.Length is 0 or > 100) messages.Add("شماره صفحه الزامی است و نباید بیشتر از ۱۰۰ نویسه باشد.");
             else if (existingPageNumbers.Contains(row.PageNumber.Trim()))
                 messages.Add($"شماره صفحه «{row.PageNumber.Trim()}» قبلاً ثبت شده است؛ همان شماره را در فهرست ورودی کالا پیدا کنید و کالا را به همان سند اضافه کنید.");
-            else if (duplicatedFilePageNumbers.Contains(row.PageNumber.Trim()))
-                messages.Add($"شماره صفحه «{row.PageNumber.Trim()}» در فایل تکراری است؛ هر شماره صفحه را فقط یک‌بار وارد کنید.");
             if (row.Description.Length > 1000) messages.Add("توضیحات نباید بیشتر از ۱۰۰۰ نویسه باشد.");
             if (row.InvoiceNumber.Length > 100 || row.ReceiptNumber.Length > 100)
                 messages.Add("شماره رسید و شماره فاکتور نباید بیشتر از ۱۰۰ نویسه باشند.");

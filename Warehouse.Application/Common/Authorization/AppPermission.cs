@@ -45,4 +45,6 @@ public enum AppPermission
     WarehouseStockView,
     WarehouseOpeningBalanceManage,
     WarehouseInventoryAdjustmentManage
+    GoodsReceiptsPrint,
+    InvoicesDelete
 }
