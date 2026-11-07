@@ -1,3 +1,4 @@
+using Warehouse.Domain.Policies;
 using Warehouse.Domain.Common;
 
 namespace Warehouse.Domain.Entities;
@@ -14,7 +15,7 @@ public sealed class WarehouseStockBalance : Entity<Guid>
     {
         if (warehouseId == Guid.Empty) throw new ArgumentException("Warehouse is required.", nameof(warehouseId));
         if (productId == Guid.Empty) throw new ArgumentException("Product is required.", nameof(productId));
-        ArgumentOutOfRangeException.ThrowIfNegative(quantity);
+        StockQuantityPolicy.Current.EnsureAllowed(quantity);
         Id = Guid.NewGuid();
         WarehouseId = warehouseId;
         ProductId = productId;
@@ -31,7 +32,7 @@ public sealed class WarehouseStockBalance : Entity<Guid>
     public void ApplyDelta(decimal quantityDelta)
     {
         var next = checked(Quantity + quantityDelta);
-        if (next < 0) throw new InvalidOperationException("موجودی انبار نمی‌تواند منفی شود.");
+        StockQuantityPolicy.Current.EnsureAllowed(next);
         Quantity = next;
     }
 }

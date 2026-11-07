@@ -1,0 +1,266 @@
+.goods-receipt-header-fields :deep(.person-select__label) {
+  color: inherit;
+  display: inline-block;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  margin-bottom: .5rem;
+}
+
+/* ───────── جدول ورود سریع (حالت list) ───────── */
+.receipt-list-entry {
+  background: var(--surface);
+  border: 1px solid var(--border-color);
+  border-radius: .65rem;
+  margin-bottom: .75rem;
+}
+
+.receipt-list-table-scroll { overflow-x: auto; overflow-y: visible; width: 100%; }
+
+.receipt-list-table {
+  --receipt-row-column-width: 2rem;
+  --receipt-product-column-width: 14rem;
+  --receipt-code-column-width: 100px;
+  --receipt-unit-column-width: 70px;
+  --receipt-quantity-column-width: 70px;
+  --receipt-warehouse-column-width: 80px;
+  --receipt-invoice-status-column-width: 70px;
+  --receipt-invoice-number-column-width: 100px;
+  --receipt-supplier-column-width: 11rem;
+  --receipt-number-column-width: 80px;
+  --receipt-issue-number-column-width: 100px;
+  --receipt-request-column-width: 80px;
+  --receipt-description-column-width: 10rem;
+  --receipt-action-column-width: var(--receipt-row-column-width);
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: .74rem;
+  table-layout: fixed;
+  min-width: calc(var(--receipt-row-column-width) + var(--receipt-product-column-width) + var(--receipt-code-column-width) + var(--receipt-unit-column-width) + var(--receipt-quantity-column-width) + var(--receipt-warehouse-column-width) + var(--receipt-invoice-status-column-width) + var(--receipt-invoice-number-column-width) + var(--receipt-supplier-column-width) + var(--receipt-number-column-width) + var(--receipt-issue-number-column-width) + var(--receipt-request-column-width) + var(--receipt-description-column-width) + var(--receipt-action-column-width));
+  width: 100%;
+}
+
+.receipt-list-table th {
+  background: var(--body-bg);
+  border-bottom: 1px solid var(--border-color);
+  border-left: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: .69rem;
+  font-weight: 700;
+  padding: .4rem 0;
+  position: sticky;
+  text-align: center;
+  top: 0;
+  white-space: nowrap;
+  z-index: 4;
+}
+.receipt-list-table th:last-child { border-left: 0; }
+
+.receipt-list-table td {
+  border-bottom: 1px solid var(--border-color);
+  border-left: 1px solid var(--border-color);
+  padding: 0;
+  position: relative;
+  vertical-align: top;
+}
+.receipt-list-table td:last-child { border-left: 0; }
+.receipt-list-table tbody tr:last-child td { border-bottom: 0; }
+
+/* height:1px باعث می‌شود input با height:100% کل ارتفاع سلول را بگیرد */
+.receipt-list-table tbody .receipt-list-unit-cell,
+.receipt-list-table tbody .receipt-list-quantity-cell,
+.receipt-list-table tbody .receipt-list-warehouse-cell,
+.receipt-list-table tbody .receipt-list-invoice-status-cell,
+.receipt-list-table tbody .receipt-list-invoice-number-cell,
+.receipt-list-table tbody .receipt-list-receipt-number-cell,
+.receipt-list-table tbody .receipt-list-issue-number-cell,
+.receipt-list-table tbody .receipt-list-request-cell {
+  height: 1px;
+}
+
+/* input/select ساده داخل سلول: بدون کادر، بدون گردی، تمام‌قد */
+.receipt-list-table td > .form-control,
+.receipt-list-table td > .form-control:disabled,
+.receipt-list-table td > .form-control[readonly] {
+  background-color: transparent !important;
+  border-color: transparent;
+  border-radius: 0;
+  box-sizing: border-box;
+  font-size: .68rem;
+  height: 100%;
+  margin: 0;
+  min-height: 1.85rem;
+  min-width: 0;
+  opacity: 1;
+  padding: .25rem .35rem;
+  width: 100%;
+}
+.receipt-list-table td > .form-control:focus {
+  background-color: transparent !important;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 .12rem rgba(37, 99, 235, .12);
+}
+.receipt-list-table .form-control.is-invalid {
+  border-color: #dc3545;
+  box-shadow: inset 0 0 0 1px rgba(220, 53, 69, .18);
+}
+
+/* منوی باز هر انتخابگر باید روی ردیف‌های پایین‌تر بیاید */
+.receipt-list-table tbody tr:has(.unit-select__menu),
+.receipt-list-table tbody tr:has(.supplier-select--open),
+.receipt-list-table tbody tr:has(.product-select--open) {
+  position: relative;
+  z-index: 100068;
+}
+.receipt-list-table td:has(.unit-select__menu),
+.receipt-list-table td:has(.supplier-select--open),
+.receipt-list-table td:has(.product-select--open) {
+  z-index: 100069;
+}
+
+/* عرض ستون‌ها */
+.receipt-list-table .receipt-list-product-cell { width: var(--receipt-product-column-width); }
+.receipt-list-table .receipt-list-code-cell { width: var(--receipt-code-column-width); }
+.receipt-list-table .receipt-list-unit-cell { width: var(--receipt-unit-column-width); }
+.receipt-list-table .receipt-list-quantity-cell { width: var(--receipt-quantity-column-width); }
+.receipt-list-table .receipt-list-warehouse-cell { width: var(--receipt-warehouse-column-width); }
+.receipt-list-table .receipt-list-invoice-status-cell { width: var(--receipt-invoice-status-column-width); }
+.receipt-list-table .receipt-list-invoice-number-cell { width: var(--receipt-invoice-number-column-width); }
+.receipt-list-table .receipt-list-supplier-cell { width: var(--receipt-supplier-column-width); }
+.receipt-list-table .receipt-list-receipt-number-cell { width: var(--receipt-number-column-width); }
+.receipt-list-table .receipt-list-issue-number-cell { width: var(--receipt-issue-number-column-width); }
+.receipt-list-table .receipt-list-request-cell { width: var(--receipt-request-column-width); }
+.receipt-list-table .receipt-list-description-cell { width: auto; }
+
+/*
+ * انتخابگر کالا و طرف حساب در جدول بدون کادر و با پس‌زمینهٔ شفاف است.
+ * این مقادیر پیش‌فرض کامپوننت‌ها نیستند و از بیرون بازنویسی می‌شوند.
+ * (UnitSelect با prop «borderless» خودش همین را انجام می‌دهد.)
+ */
+.receipt-list-table .receipt-list-product-cell :deep(.product-select),
+.receipt-list-table .receipt-list-code-cell :deep(.product-select),
+.receipt-list-table .receipt-list-supplier-cell :deep(.supplier-select) {
+  --supplier-select-input-background: transparent;
+  --supplier-select-input-border-color: transparent;
+  --supplier-select-input-border-width: 0;
+  --supplier-select-input-radius: 0;
+  --product-select-input-background: transparent;
+  --product-select-input-border-color: transparent;
+  --product-select-input-border-width: 0;
+  --product-select-input-radius: 0;
+}
+.receipt-list-table .receipt-list-code-cell :deep(.product-select) {
+  --product-select-menu-width: var(--receipt-product-column-width);
+}
+.receipt-list-table .receipt-list-product-cell :deep(.product-select__control .form-control),
+.receipt-list-table .receipt-list-code-cell :deep(.product-select__control .form-control),
+.receipt-list-table .receipt-list-supplier-cell :deep(.supplier-select__control .form-control) {
+  font-size: .68rem;
+}
+.receipt-list-table .receipt-list-product-cell :deep(.product-select .form-control:focus),
+.receipt-list-table .receipt-list-code-cell :deep(.product-select .form-control:focus),
+.receipt-list-table .receipt-list-supplier-cell :deep(.supplier-select .form-control:focus) {
+  background-color: transparent;
+}
+
+.receipt-list-row-number {
+  color: var(--text-secondary);
+  text-align: center !important;
+  width: var(--receipt-row-column-width);
+}
+.receipt-list-action-column {
+  background: var(--surface);
+  text-align: center !important;
+  width: var(--receipt-action-column-width);
+}
+.receipt-list-action-column .master-data-row-action { margin-inline: auto; }
+
+/* textarea توضیحات: رشد خودکار با field-sizing (در مرورگرهای قدیمی‌تر یک‌خطی با اسکرول می‌ماند) */
+.receipt-list-table td > .receipt-list-description-input {
+  box-sizing: border-box;
+  field-sizing: content;
+  height: auto;
+  line-height: 1.35;
+  min-height: 1.85rem !important;
+  overflow: hidden;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.receipt-list-row--empty { opacity: .68; }
+.receipt-list-row--empty:focus-within { opacity: 1; }
+.receipt-list-row--new-product td { background-color: rgba(245, 158, 11, .12); }
+:global(body[data-app-theme='dark'] .receipt-list-row--new-product td) { background-color: rgba(251, 191, 36, .11); }
+
+.receipt-list-cell-note {
+  color: var(--primary);
+  display: block;
+  font-size: .67rem;
+  line-height: 1.2;
+  margin: .2rem .35rem 0;
+}
+.receipt-list-cell-error { font-size: .65rem; line-height: 1.2; margin: .15rem .3rem .25rem; }
+
+/* ───────── حالت کارتی ───────── */
+.receipt-item-row {
+  padding: .75rem;
+  margin-bottom: .65rem;
+  border: 1px solid var(--border, #e6e6e6);
+  border-radius: .65rem;
+  background-color: #fbfbfb;
+}
+.receipt-item-row--new-product { background-color: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .35); }
+:global(body[data-app-theme='dark'] .receipt-item-row) { background-color: #1e2536; border-color: #334155; color: #f1f5f9; }
+:global(body[data-app-theme='dark'] .receipt-item-row--new-product) { background-color: rgba(251, 191, 36, .11); border-color: rgba(251, 191, 36, .3); }
+
+.receipt-item-primary-row,
+.receipt-item-secondary-row {
+  display: grid;
+  grid-template-columns: minmax(13rem, 1fr) minmax(6.5rem, .25fr) minmax(6.5rem, .25fr) minmax(5.5rem, .2fr) minmax(9rem, .38fr);
+  gap: .65rem;
+}
+.receipt-item-details-row {
+  display: grid;
+  gap: .65rem;
+  grid-template-columns: repeat(5, minmax(8rem, 1fr));
+  margin-top: .65rem;
+}
+.receipt-item-primary-row { align-items: start; }
+.receipt-item-secondary-row { margin-top: .65rem; align-items: end; }
+.receipt-item-description { grid-column: 1; }
+.receipt-item-actions { grid-column: 5; align-self: end; justify-self: end; padding-bottom: .15rem; }
+
+.receipt-code-field :deep(input),
+.receipt-unit-field :deep(input),
+.receipt-quantity-field input { text-align: center; }
+.receipt-code-field :deep(input[readonly]),
+.receipt-unit-field :deep(input[readonly]) { background-color: rgba(0, 0, 0, .035); }
+
+/* ───────── مشترک ───────── */
+.receipt-new-master-data {
+  align-items: center;
+  color: var(--primary);
+  display: flex;
+  font-size: .76rem;
+  gap: .3rem;
+  margin-top: .35rem;
+}
+.receipt-new-master-data--denied { color: var(--error, #dc3545); }
+.receipt-new-product-message { margin-bottom: -.25rem; margin-top: .55rem; }
+
+.receipt-remove-item { color: #dc3545 !important; border-color: rgba(220, 53, 69, .45) !important; }
+.receipt-remove-item:hover:not(:disabled) { color: #fff !important; background-color: #dc3545 !important; border-color: #dc3545 !important; }
+
+@media (max-width: 991px) {
+  .receipt-item-primary-row, .receipt-item-secondary-row { grid-template-columns: minmax(0, 1fr) minmax(7rem, .35fr); }
+  .receipt-item-details-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .receipt-item-description { grid-column: 1; }
+  .receipt-item-actions { grid-column: 2; }
+}
+@media (max-width: 575px) {
+  .receipt-item-primary-row { grid-template-columns: 1fr; }
+  .receipt-item-details-row { grid-template-columns: 1fr; }
+  .receipt-item-secondary-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .receipt-item-description { grid-column: 1; }
+  .receipt-item-actions { grid-column: 2; }
+}

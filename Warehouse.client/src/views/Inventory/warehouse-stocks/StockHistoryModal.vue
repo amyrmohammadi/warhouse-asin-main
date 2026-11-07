@@ -16,6 +16,7 @@ const error = ref('')
 const { handleUnauthorized } = useUnauthorizedRedirect('/dashboard/inventory/warehouses')
 let controller: AbortController | undefined
 const labels: Record<string, string> = {
+  WarehouseTransfer: 'انتقال بین انبارها', '7': 'انتقال بین انبارها',
   GoodsReceipt: 'ورود کالا', GoodsIssue: 'خروج کالا', DepartmentDelivery: 'تحویل به واحد',
   DepartmentReceipt: 'دریافت از واحد', OpeningBalance: 'موجودی اولیه', Adjustment: 'اصلاح موجودی',
   '1': 'ورود کالا', '2': 'خروج کالا', '3': 'تحویل به واحد', '4': 'دریافت از واحد', '5': 'موجودی اولیه', '6': 'اصلاح موجودی',
@@ -55,19 +56,20 @@ void load(1)
     <p v-if="loading" role="status">در حال دریافت تاریخچه…</p>
     <div v-else-if="!error" class="table-responsive">
       <table class="table table-sm table-striped history-table">
-        <thead><tr><th>تاریخ</th><th>نوع عملیات</th><th>شماره صفحه ورود</th><th>تأثیر</th><th>توضیحات</th></tr></thead>
+        <thead><tr><th>تاریخ</th><th>نوع عملیات</th><th>شماره صفحه ورود</th><th>انبار مقابل</th><th>تأثیر</th><th>توضیحات</th></tr></thead>
         <tbody>
           <tr v-for="row in rows" :key="row.id">
             <td class="history-datetime">{{ formatPersianDate(row.date, '—') }}</td>
             <td>{{ labels[row.movementType] || 'گردش موجودی' }}<span v-if="row.isReversal" class="badge badge-warning ml-1">برگشت عملیات</span></td>
             <td dir="ltr">{{ row.pageNumber || '—' }}</td>
+            <td :title="row.transferId ?? undefined">{{ row.relatedWarehouseTitle || '—' }}</td>
             <td><span class="history-impact" dir="ltr"
                       :class="{ 'history-impact--positive': row.quantityDelta > 0, 'history-impact--negative': row.quantityDelta < 0 }">
               {{ row.quantityDelta > 0 ? '+' : '' }}{{ formatPersianNumber(row.quantityDelta) }}
             </span></td>
             <td class="history-description">{{ row.description || '—' }}</td>
           </tr>
-          <tr v-if="!rows.length"><td colspan="5" class="text-center text-muted">گردشی برای این کالا در این انبار ثبت نشده است.</td></tr>
+          <tr v-if="!rows.length"><td colspan="6" class="text-center text-muted">گردشی برای این کالا در این انبار ثبت نشده است.</td></tr>
         </tbody>
       </table>
     </div>

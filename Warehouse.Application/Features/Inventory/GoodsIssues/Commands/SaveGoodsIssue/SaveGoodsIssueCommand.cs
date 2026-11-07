@@ -1,3 +1,4 @@
+using Warehouse.Application.Common.Interfaces;
 using MediatR;
 using Warehouse.Application.Common.Concurrency;
 using Warehouse.Application.Common.Interfaces.Repositories;
@@ -38,7 +39,7 @@ public sealed record SaveGoodsIssueCommand(
     Guid? ConcurrencyStamp = null) : IRequest<Result<GoodsIssueSummary>>;
 
 internal sealed class SaveGoodsIssueCommandHandler
-    (IUnitOfWork<Guid> unitOfWork,InventoryMovementService inventoryMovementService)
+    (IUnitOfWork<Guid> unitOfWork, IInventoryMovementService inventoryMovementService)
     : IRequestHandler<SaveGoodsIssueCommand, Result<GoodsIssueSummary>>
 {
     public async Task<Result<GoodsIssueSummary>> Handle(
@@ -46,38 +47,40 @@ internal sealed class SaveGoodsIssueCommandHandler
         CancellationToken cancellationToken)
     {
         var issueRepository = unitOfWork.Repository<GoodsIssue>();
-        GoodsIssue? existingIssue = null;
-        if (request.Id.HasValue)
-        {
-            existingIssue = await issueRepository.GetByIdAsync(request.Id.Value, cancellationToken);
-            if (existingIssue is null)
-                return Result<GoodsIssueSummary>.Error("سند خروج کالا پیدا نشد.");
-            if (!request.ConcurrencyStamp.HasValue ||
-                request.ConcurrencyStamp.Value != existingIssue.ConcurrencyStamp)
-                return Result<GoodsIssueSummary>.Error(ConcurrencyMessages.Conflict);
-            if (!existingIssue.TryAdvanceConcurrencyStamp(request.ConcurrencyStamp.Value))
-                return Result<GoodsIssueSummary>.Error(ConcurrencyMessages.Conflict);
-        }
-
-        var duplicate = await issueRepository.CountAsync(
-            issueRepository.Entities.Where(issue =>
-                issue.IssueNumber == request.IssueNumber.Trim() && issue.Id != request.Id),
-            cancellationToken);
-        if (duplicate > 0)
-            return Result<GoodsIssueSummary>.Error("این کد یا شماره خروج قبلاً ثبت شده است.");
-
-        var issuerResult = await ResolveIssuerAsync(request, cancellationToken);
-        if (issuerResult.Issuer is null)
-            return Result<GoodsIssueSummary>.Error(issuerResult.Error!);
-
-        var preparedResult = await PrepareItemsAsync(request.Items, cancellationToken);
-        if (!preparedResult.IsSuccess || preparedResult.Data is null)
-            return Result<GoodsIssueSummary>.Error(preparedResult.Messages);
-
         await unitOfWork.BeginSerializableTransaction(cancellationToken);
+        var committed = false;
         try
         {
+            GoodsIssue? existingIssue = null;
+            if (request.Id.HasValue)
+            {
+                existingIssue = await issueRepository.GetByIdAsync(request.Id.Value, cancellationToken);
+                if (existingIssue is null)
+                    return Result<GoodsIssueSummary>.Error("سند خروج کالا پیدا نشد.");
+                if (!request.ConcurrencyStamp.HasValue ||
+                    request.ConcurrencyStamp.Value != existingIssue.ConcurrencyStamp)
+                    return Result<GoodsIssueSummary>.Error(ConcurrencyMessages.Conflict);
+                if (!existingIssue.TryAdvanceConcurrencyStamp(request.ConcurrencyStamp.Value))
+                    return Result<GoodsIssueSummary>.Error(ConcurrencyMessages.Conflict);
+            }
+
+            var duplicate = await issueRepository.CountAsync(
+                issueRepository.Entities.Where(issue =>
+                    issue.IssueNumber == request.IssueNumber.Trim() && issue.Id != request.Id),
+                cancellationToken);
+            if (duplicate > 0)
+                return Result<GoodsIssueSummary>.Error("این کد یا شماره خروج قبلاً ثبت شده است.");
+
+            var issuerResult = await ResolveIssuerAsync(request, cancellationToken);
+            if (issuerResult.Issuer is null)
+                return Result<GoodsIssueSummary>.Error(issuerResult.Error!);
+
+            var preparedResult = await PrepareItemsAsync(request.Items, cancellationToken);
+            if (!preparedResult.IsSuccess || preparedResult.Data is null)
+                return Result<GoodsIssueSummary>.Error(preparedResult.Messages);
+
             GoodsIssue issue;
+            var currentItems = new List<GoodsIssueItem>();
             if (request.Id.HasValue)
             {
                 issue = existingIssue!;
@@ -107,7 +110,11 @@ internal sealed class SaveGoodsIssueCommandHandler
                     var receipts = unitOfWork.Repository<GoodsReceiptItem>();
                     var linked = await receipts.ToListAsync(receipts.Entities.Where(item =>
                         item.GoodsIssueItemId.HasValue && removedIds.Contains(item.GoodsIssueItemId.Value)), cancellationToken);
-                    foreach (var receiptItem in linked) receiptItem.SetGoodsIssueItem(null);
+                    foreach (var receiptItem in linked)
+                    {
+                        var trackedReceipt = (await receipts.GetByIdAsync(receiptItem.Id, cancellationToken))!;
+                        trackedReceipt.SetGoodsIssueItem(null);
+                    }
                 }
                 foreach (var oldItem in removedItems)
                 {
@@ -120,16 +127,20 @@ internal sealed class SaveGoodsIssueCommandHandler
                     var item = preparedResult.Data[index];
                     if (item.Id.HasValue)
                     {
-                        var retained = oldItems.Single(value => value.Id == item.Id.Value);
+                        var retained = (await itemRepository.GetByIdAsync(item.Id.Value, cancellationToken))!;
                         retained.Update(item.ProductId, item.ProductCode, item.Quantity, item.AssetNumber,
                             item.DestinationId, item.ShippingLocationId, item.ExitReason, item.IsReturnable,
                             item.Description, item.DeliveringUnit, item.ReturnAtUtc, index);
+                        retained.SetWarehouse(item.WarehouseId);
+                        currentItems.Add(retained);
                         await itemRepository.UpdateAsync(retained, cancellationToken);
                         continue;
                     }
                     var entity = issue.AddItem(item.ProductId, item.ProductCode, item.Quantity, item.AssetNumber,
                         item.DestinationId, item.ShippingLocationId, item.ExitReason, item.IsReturnable,
                         item.Description, item.DeliveringUnit, item.ReturnAtUtc, index);
+                    entity.SetWarehouse(item.WarehouseId);
+                    currentItems.Add(entity);
                     await itemRepository.AddAsync(entity, cancellationToken);
                 }
                 await issueRepository.UpdateAsync(issue, cancellationToken);
@@ -141,15 +152,22 @@ internal sealed class SaveGoodsIssueCommandHandler
                 for (var index = 0; index < preparedResult.Data.Count; index++)
                 {
                     var item = preparedResult.Data[index];
-                    issue.AddItem(item.ProductId, item.ProductCode, item.Quantity, item.AssetNumber,
+                    var entity = issue.AddItem(item.ProductId, item.ProductCode, item.Quantity, item.AssetNumber,
                         item.DestinationId, item.ShippingLocationId, item.ExitReason, item.IsReturnable,
                         item.Description, item.DeliveringUnit, item.ReturnAtUtc, index);
+                    entity.SetWarehouse(item.WarehouseId);
+                    currentItems.Add(entity);
                 }
                 await issueRepository.AddAsync(issue, cancellationToken);
             }
 
+            var inventoryResult = await inventoryMovementService.SynchronizeGoodsIssueAsync(issue.Id, currentItems, cancellationToken);
+            if (!inventoryResult.IsSuccess)
+                return Result<GoodsIssueSummary>.Error(inventoryResult.Messages);
+
             await unitOfWork.SaveAsync(cancellationToken);
             await unitOfWork.CommitTransaction(cancellationToken);
+            committed = true;
             var summary = (await issueRepository.ToListAsync(
                 issueRepository.Entities.Where(value => value.Id == issue.Id).ToSummary(),
                 cancellationToken))[0];
@@ -157,13 +175,11 @@ internal sealed class SaveGoodsIssueCommandHandler
         }
         catch (InvalidOperationException exception)
         {
-            await unitOfWork.RollBackTransaction(cancellationToken);
             return Result<GoodsIssueSummary>.Error(exception.Message);
         }
-        catch
+        finally
         {
-            await unitOfWork.RollBackTransaction(cancellationToken);
-            throw;
+            if (!committed) await unitOfWork.RollBackTransaction(CancellationToken.None);
         }
     }
 
@@ -194,6 +210,14 @@ internal sealed class SaveGoodsIssueCommandHandler
         IReadOnlyCollection<SaveGoodsIssueItem> items,
         CancellationToken cancellationToken)
     {
+        var warehouseIds = items.Where(item => item.WarehouseId.HasValue)
+            .Select(item => item.WarehouseId!.Value).Distinct().ToArray();
+        if (items.Any(item => !item.WarehouseId.HasValue || item.WarehouseId == Guid.Empty))
+            return Result<IReadOnlyList<PreparedItem>>.Error("انتخاب انبار برای هر ردیف خروج الزامی است.");
+        var warehouses = unitOfWork.Repository<StorageWarehouse>();
+        if (await warehouses.CountAsync(warehouses.Entities.Where(warehouse => warehouseIds.Contains(warehouse.Id)), cancellationToken) != warehouseIds.Length)
+            return Result<IReadOnlyList<PreparedItem>>.Error("یک یا چند انبار انتخاب‌شده پیدا نشد.");
+
         var productRepository = unitOfWork.Repository<Product>();
         var productIds = items.Where(item => item.ProductId.HasValue)
             .Select(item => item.ProductId!.Value).Distinct().ToArray();
@@ -317,7 +341,7 @@ internal sealed class SaveGoodsIssueCommandHandler
             }
             result.Add(new PreparedItem(product.Id, product.Code, item.Quantity, item.AssetNumber,
                 destination.Id, item.ShippingLocationId, item.ExitReason, item.IsReturnable,
-                item.Description, item.DeliveringUnit, item.IsReturnable ? item.ReturnAtUtc : null, item.Id));
+                item.Description, item.DeliveringUnit, item.IsReturnable ? item.ReturnAtUtc : null, item.WarehouseId!.Value, item.Id));
         }
         return Result<IReadOnlyList<PreparedItem>>.Success(result);
     }
@@ -334,5 +358,6 @@ internal sealed class SaveGoodsIssueCommandHandler
         string? Description,
         string? DeliveringUnit,
         DateTimeOffset? ReturnAtUtc,
+        Guid WarehouseId,
         Guid? Id);
 }

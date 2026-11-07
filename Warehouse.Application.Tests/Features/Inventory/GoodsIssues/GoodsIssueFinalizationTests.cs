@@ -86,6 +86,7 @@ public sealed class GoodsIssueFinalizationTests
         receipts.Entities.Returns(Array.Empty<GoodsReceiptItem>().AsQueryable());
         receipts.ToListAsync(Arg.Any<IQueryable<GoodsReceiptItem>>(), Arg.Any<CancellationToken>()).Returns([]);
         context.UnitOfWork.Repository<GoodsReceiptItem>().Returns(receipts);
+        GoodsIssueInventoryTestData.Register(context, new List<StockMovement>());
         var delete = await context.Sender.Send(new DeleteGoodsIssueCommand(issue.Id));
         Assert.True(delete.IsSuccess);
         await context.UnitOfWork.Received(1).SaveAsync(Arg.Any<CancellationToken>());

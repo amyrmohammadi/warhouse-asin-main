@@ -69,6 +69,16 @@ const router = createRouter({
           meta: { title: 'گزارش فعالیت کاربران', requiredPermission: 'AuditLogsRead' },
         },
         {
+          path: 'inventory/department-deliveries', name: 'department-deliveries',
+          component: () => import('@/views/Inventory/department-documents/DepartmentDeliveriesView.vue'),
+          meta: { title: 'تحویل کالا به واحدها', requiredPermission: 'DepartmentDeliveriesRead' },
+        },
+        {
+          path: 'inventory/department-receipts', name: 'department-receipts',
+          component: () => import('@/views/Inventory/department-documents/DepartmentReceiptsView.vue'),
+          meta: { title: 'برگشت کالا از واحدها', requiredPermission: 'DepartmentReceiptsRead' },
+        },
+        {
           path: 'inventory/goods-receipts',
           name: 'goods-receipts',
           component: () => import('@/views/Inventory/goods-receipts/GoodsReceiptsView.vue'),
@@ -127,6 +137,11 @@ const router = createRouter({
             title: 'تأمین‌کنندگان',
             requiredPermission: 'MasterDataRead',
           },
+        },
+        {
+          path: 'master-data/departments', name: 'departments',
+          component: () => import('@/views/MasterData/Departments.vue'),
+          meta: { title: 'واحدها', requiredPermission: 'MasterDataRead' },
         },
         {
           path: 'master-data/warehouses',

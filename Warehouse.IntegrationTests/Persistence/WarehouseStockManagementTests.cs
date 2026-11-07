@@ -134,7 +134,7 @@ public sealed class WarehouseStockManagementTests(ReceiptInventoryDatabase datab
         await Assert.ThrowsAsync<ValidationException>(() => Open(seed, -1));
         await Assert.ThrowsAsync<ValidationException>(() => database.Send(new RegisterOpeningBalancesCommand(seed.A, [new(seed.Product, 1), new(seed.Product, 2)])));
         var row = await Row(seed);
-        await Assert.ThrowsAsync<ValidationException>(() => Adjust(row, -1));
+        await Assert.ThrowsAsync<ValidationException>(() => Adjust(row, -0.0001m));
         await Assert.ThrowsAsync<ValidationException>(() => Adjust(row, 1, " "));
         Assert.Equal(0, await database.Quantity(seed.A, seed.Product));
     }

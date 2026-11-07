@@ -95,7 +95,7 @@ public sealed class GoodsReceiptInventoryTests(ReceiptInventoryDatabase database
     [InlineData("clear")]
     [InlineData("delete")]
     [InlineData("reduce")]
-    public async Task InsufficientStock_RejectsEntireChange(string action)
+    public async Task ConsumedReceipt_EditMayLeaveNegativeStock(string action)
     {
         var seed = await database.Seed();
         var receipt = (await database.Send(seed.Create(seed.A, 20))).Data!;
@@ -105,16 +105,23 @@ public sealed class GoodsReceiptInventoryTests(ReceiptInventoryDatabase database
             ? await database.Send(new DeleteGoodsReceiptCommand(receipt.Id))
             : await database.Send(seed.Edit(receipt, action == "move" ? seed.B : action == "clear" ? null : seed.A,
                 action == "reduce" ? 10 : 20));
-        Assert.False(result.IsSuccess);
-        Assert.Equal(5, await database.Quantity(seed.A, seed.Product));
-        Assert.Equal(0, await database.Quantity(seed.B, seed.Product));
-        Assert.Equal(before.Select(m => m.Id), (await database.Movements(receipt.Id)).Select(m => m.Id));
+        Assert.True(result.IsSuccess, string.Join("; ", result.Messages));
+        Assert.Equal(action == "reduce" ? -5 : -15, await database.Quantity(seed.A, seed.Product));
+        Assert.Equal(action == "move" ? 20 : 0, await database.Quantity(seed.B, seed.Product));
+        var after = await database.Movements(receipt.Id);
+        Assert.True(after.Count > before.Count);
+        Assert.All(before, original => Assert.Contains(after, entry => entry.Id == original.Id && entry.QuantityDelta == original.QuantityDelta));
         await database.Read(async db =>
         {
+            if (action == "delete")
+            {
+                Assert.Null(await db.GoodsReceipts.FindAsync(receipt.Id));
+                return true;
+            }
             var persisted = await db.GoodsReceiptItems.SingleAsync(item => item.GoodsReceiptId == receipt.Id);
-            Assert.Equal(seed.A, persisted.WarehouseId);
-            Assert.Equal(20, persisted.Quantity);
-            Assert.Equal(receipt.ConcurrencyStamp, (await db.GoodsReceipts.FindAsync(receipt.Id))!.ConcurrencyStamp);
+            Assert.Equal(action == "move" ? seed.B : action == "clear" ? (Guid?)null : seed.A, persisted.WarehouseId);
+            Assert.Equal(action == "reduce" ? 10 : 20, persisted.Quantity);
+            Assert.NotEqual(receipt.ConcurrencyStamp, (await db.GoodsReceipts.FindAsync(receipt.Id))!.ConcurrencyStamp);
             return true;
         });
     }

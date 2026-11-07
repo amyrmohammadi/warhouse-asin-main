@@ -20,6 +20,8 @@ public class GoodsIssueItemSummary
 {
     public Guid Id { get; init; }
     public IReadOnlyCollection<Guid> GoodsReceiptItemIds { get; init; } = [];
+    public Guid? WarehouseId { get; init; }
+    public string? WarehouseTitle { get; init; }
     public Guid? ProductId { get; init; }
     public string? ProductTitle { get; init; }
     public string? ProductUnitOfMeasureTitle { get; init; }
@@ -65,6 +67,7 @@ public sealed record GoodsIssueItemRowListResult(
 
 public sealed class GoodsIssueOptions
 {
+    public IReadOnlyCollection<TitledMasterDataSummary> Warehouses { get; init; } = [];
     public IReadOnlyCollection<PersonSummary> People { get; init; } = [];
 
     public IReadOnlyCollection<TitledMasterDataSummary> UnitsOfMeasure { get; init; } = [];

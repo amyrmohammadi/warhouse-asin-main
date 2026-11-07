@@ -538,6 +538,7 @@ onBeforeUnmount(() => {
                 {{ config.pageDescription }}
               </p>
             </div>
+            <slot name="header-actions" />
             <div v-if="canManage" class="d-flex align-items-center">
               <template v-if="config.import">
                 <input

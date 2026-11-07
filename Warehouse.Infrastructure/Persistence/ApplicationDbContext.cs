@@ -49,6 +49,12 @@ public sealed class ApplicationDbContext
 
     public DbSet<GoodsReceiptItem> GoodsReceiptItems => Set<GoodsReceiptItem>();
 
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<DepartmentDelivery> DepartmentDeliveries => Set<DepartmentDelivery>();
+    public DbSet<DepartmentDeliveryItem> DepartmentDeliveryItems => Set<DepartmentDeliveryItem>();
+    public DbSet<DepartmentReceipt> DepartmentReceipts => Set<DepartmentReceipt>();
+    public DbSet<DepartmentReceiptItem> DepartmentReceiptItems => Set<DepartmentReceiptItem>();
+
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<WarehouseStockBalance> WarehouseStockBalances => Set<WarehouseStockBalance>();
 
@@ -103,6 +109,64 @@ public sealed class ApplicationDbContext
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        builder.Entity<Department>(entity =>
+        {
+            entity.ToTable("Departments", "Business");
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.ConcurrencyStamp).HasDefaultValueSql("NEWID()").IsConcurrencyToken();
+            entity.Property(value => value.Title).HasMaxLength(200).IsRequired();
+            entity.Property(value => value.Description).HasMaxLength(1000);
+            entity.HasIndex(value => value.Title).IsUnique();
+        });
+        builder.Entity<DepartmentDelivery>(entity =>
+        {
+            entity.ToTable("DepartmentDeliveries", "Business");
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.ConcurrencyStamp).HasDefaultValueSql("NEWID()").IsConcurrencyToken();
+            entity.Property(value => value.DocumentNumber).HasMaxLength(100).IsRequired();
+            entity.Property(value => value.Description).HasMaxLength(1000);
+            entity.HasIndex(value => value.DocumentNumber).IsUnique();
+            entity.HasIndex(value => value.Date);
+            entity.HasOne(value => value.Warehouse).WithMany().HasForeignKey(value => value.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(value => value.Department).WithMany().HasForeignKey(value => value.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(value => value.ReceiverPerson).WithMany().HasForeignKey(value => value.ReceiverPersonId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(value => value.Items).WithOne(value => value.DepartmentDelivery).HasForeignKey(value => value.DepartmentDeliveryId).OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(value => value.Items).HasField("_items").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+        builder.Entity<DepartmentDeliveryItem>(entity =>
+        {
+            entity.ToTable("DepartmentDeliveryItems", "Business");
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.Quantity).HasPrecision(18, 3);
+            entity.Property(value => value.AssetNumber).HasMaxLength(100);
+            entity.Property(value => value.Description).HasMaxLength(1000);
+            entity.HasOne(value => value.Product).WithMany().HasForeignKey(value => value.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<DepartmentReceipt>(entity =>
+        {
+            entity.ToTable("DepartmentReceipts", "Business");
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.ConcurrencyStamp).HasDefaultValueSql("NEWID()").IsConcurrencyToken();
+            entity.Property(value => value.DocumentNumber).HasMaxLength(100).IsRequired();
+            entity.Property(value => value.Description).HasMaxLength(1000);
+            entity.HasIndex(value => value.DocumentNumber).IsUnique();
+            entity.HasIndex(value => value.Date);
+            entity.HasOne(value => value.Warehouse).WithMany().HasForeignKey(value => value.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(value => value.Department).WithMany().HasForeignKey(value => value.DepartmentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(value => value.DelivererPerson).WithMany().HasForeignKey(value => value.DelivererPersonId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(value => value.Items).WithOne(value => value.DepartmentReceipt).HasForeignKey(value => value.DepartmentReceiptId).OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(value => value.Items).HasField("_items").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+        builder.Entity<DepartmentReceiptItem>(entity =>
+        {
+            entity.ToTable("DepartmentReceiptItems", "Business");
+            entity.HasKey(value => value.Id);
+            entity.Property(value => value.Quantity).HasPrecision(18, 3);
+            entity.Property(value => value.AssetNumber).HasMaxLength(100);
+            entity.Property(value => value.Description).HasMaxLength(1000);
+            entity.HasOne(value => value.Product).WithMany().HasForeignKey(value => value.ProductId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         builder.Entity<StockMovement>(entity =>
         {
             entity.ToTable("StockMovements", "Business", table =>
@@ -120,8 +184,7 @@ public sealed class ApplicationDbContext
         });
         builder.Entity<WarehouseStockBalance>(entity =>
         {
-            entity.ToTable("WarehouseStockBalances", "Business", table =>
-                table.HasCheckConstraint("CK_WarehouseStockBalances_Nonnegative", "[Quantity] >= 0"));
+            entity.ToTable("WarehouseStockBalances", "Business");
             entity.HasKey(stock => stock.Id);
             entity.Property(stock => stock.Quantity).HasPrecision(18, 3);
             entity.Property(stock => stock.RowVersion).IsRowVersion();

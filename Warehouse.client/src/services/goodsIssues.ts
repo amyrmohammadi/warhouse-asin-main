@@ -26,6 +26,8 @@ export const GOODS_ISSUE_EXIT_REASON_OPTIONS: Array<{ value: GoodsIssueExitReaso
 ]
 
 export interface GoodsIssueItem {
+  warehouseId: string | null
+  warehouseTitle: string | null
   id: string
   productId: string | null
   productTitle: string | null
@@ -76,6 +78,7 @@ export interface GoodsIssueList<T> {
 }
 
 export interface GoodsIssueOptions {
+  warehouses: Array<{ id: string; title: string }>
   people: Array<{ id: string; fullName: string; phoneNumber: string }>
   unitsOfMeasure: Array<{ id: string; concurrencyStamp: string; title: string; description: string | null }>
 }
@@ -95,6 +98,7 @@ export function importGoodsIssues(file: File, signal?: AbortSignal): Promise<Goo
 }
 
 export interface SaveGoodsIssueItem {
+  warehouseId: string | null
   id?: string | null
   productId: string | null
   productCode: string

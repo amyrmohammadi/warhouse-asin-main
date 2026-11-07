@@ -98,6 +98,27 @@ public sealed class GoodsIssuesControllerTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Save_ForwardsWarehouseAndRetainedLineId(bool update)
+    {
+        var sender = Substitute.For<ISender>();
+        sender.Send(Arg.Any<SaveGoodsIssueCommand>(), Arg.Any<CancellationToken>())
+            .Returns(Result<GoodsIssueSummary>.Success(new GoodsIssueSummary { Id = Guid.NewGuid() }));
+        var controller = new GoodsIssuesController(sender, Substitute.For<IAuthorizationService>());
+        var warehouse = Guid.NewGuid();
+        var line = Guid.NewGuid();
+        var request = new SaveGoodsIssueRequest("OUT", DateTimeOffset.UtcNow, null, Guid.NewGuid(), null,
+            [new SaveGoodsIssueItemRequest(Guid.NewGuid(), "P", 1, null, Guid.NewGuid(), null,
+                Domain.Enums.GoodsIssueExitReason.Other, null, null, null, Id: line, WarehouseId: warehouse)]);
+        if (update) await controller.Update(Guid.NewGuid(), request, default);
+        else await controller.Create(request, default);
+        await sender.Received(1).Send(Arg.Is<SaveGoodsIssueCommand>(command =>
+            command.Items.Single().WarehouseId == warehouse && command.Items.Single().Id == line),
+            Arg.Any<CancellationToken>());
+    }
+
     private static SaveGoodsIssueRequest Request(
         Guid? productId,
         string? productTitle = null,

@@ -1,4 +1,4 @@
-﻿using FluentValidation;
+using FluentValidation;
 
 namespace Warehouse.Application.Features.Inventory.GoodsIssues.Commands.SaveGoodsIssue;
 
@@ -22,6 +22,8 @@ internal sealed class SaveGoodsIssueCommandValidator : AbstractValidator<SaveGoo
         RuleForEach(command => command.Items).ChildRules(item =>
         {
             item.RuleFor(value => value.Id).NotEqual(Guid.Empty).When(value => value.Id.HasValue);
+            item.RuleFor(value => value.WarehouseId)
+                .NotEmpty().NotEqual(Guid.Empty).WithMessage("انتخاب انبار برای هر ردیف خروج الزامی است.");
             item.RuleFor(value => value.ProductCode)
                 .NotEmpty().WithMessage("وارد کردن یا انتخاب کد کالا الزامی است.")
                 .MaximumLength(100).WithMessage("کد کالا نباید بیشتر از ۱۰۰ نویسه باشد.");

@@ -9,6 +9,7 @@ import type { UnitOfMeasure } from '@/services/unitsOfMeasure'
 /** داده‌های مرجع مشترک میان فیلترها و فرم خروج کالا. */
 export function useGoodsIssueOptions(handleUnauthorized: (error: unknown) => Promise<boolean>) {
   const people = ref<PersonSelectOption[]>([])
+  const warehouses = ref<Array<{ id: string; title: string }>>([])
   const units = ref<UnitOfMeasure[]>([])
   const loaded = ref(false)
   const loading = ref(false)
@@ -20,6 +21,7 @@ export function useGoodsIssueOptions(handleUnauthorized: (error: unknown) => Pro
     loading.value = true
     try {
       const result = await getGoodsIssueOptions(controller.signal)
+      warehouses.value = result.warehouses
       people.value = result.people
       units.value = result.unitsOfMeasure
       loaded.value = true
@@ -39,5 +41,5 @@ export function useGoodsIssueOptions(handleUnauthorized: (error: unknown) => Pro
 
   const reload = (): Promise<boolean> => load(true)
 
-  return { people, units, loading, load, reload }
+  return { people, units, warehouses, loading, load, reload }
 }

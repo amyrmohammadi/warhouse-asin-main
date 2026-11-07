@@ -12,6 +12,16 @@ public interface IInventoryMovementService
     Task<Result> SynchronizeGoodsIssueAsync(Guid documentId,
         IReadOnlyCollection<GoodsIssueItem> currentItems, CancellationToken cancellationToken);
 
+    Task<Result> SynchronizeDepartmentDeliveryAsync(Guid documentId, Guid warehouseId,
+        IReadOnlyCollection<DepartmentDeliveryItem> currentItems, CancellationToken cancellationToken);
+
+    Task<Result> SynchronizeDepartmentReceiptAsync(Guid documentId, Guid warehouseId,
+        IReadOnlyCollection<DepartmentReceiptItem> currentItems, CancellationToken cancellationToken);
+
+    Task<Result> TransferBetweenWarehousesAsync(Guid transferId, Guid sourceWarehouseId,
+        Guid destinationWarehouseId, IReadOnlyCollection<WarehouseTransferItem> items,
+        string? description, CancellationToken cancellationToken);
+
     Task<Result> RegisterOpeningBalancesAsync(Guid warehouseId,
         IReadOnlyCollection<OpeningStockItem> items, CancellationToken cancellationToken);
 
@@ -20,3 +30,5 @@ public interface IInventoryMovementService
 }
 
 public sealed record OpeningStockItem(Guid ProductId, decimal Quantity);
+
+public sealed record WarehouseTransferItem(Guid ProductId, decimal Quantity);

@@ -7,6 +7,7 @@ import BaseModal from '@/components/BaseModal.vue'
 import ProductSelect from '@/components/selectors/ProductSelect.vue'
 import WarehouseSelect from '@/components/selectors/WarehouseSelect.vue'
 import StockHistoryModal from './StockHistoryModal.vue'
+import WarehouseTransferModal from './WarehouseTransferModal.vue'
 import { useDataTableList } from '@/composables/useDataTableList'
 import { usePermissions } from '@/composables/usePermissions'
 import { useUnauthorizedRedirect } from '@/composables/useUnauthorizedRedirect'
@@ -23,6 +24,9 @@ import '@/styles/inventory-list.css'
 defineOptions({ name: 'WarehouseStocksView' })
 DataTable.use(DataTablesCore)
 const { has } = usePermissions()
+const canTransfer = has('WarehouseTransferManage')
+const transferModal = ref<InstanceType<typeof WarehouseTransferModal> | null>(null)
+function onTransferred(): void { historyStock.value = null; list.reload(false) }
 const canOpen = has('WarehouseOpeningBalanceManage')
 const canAdjust = has('WarehouseInventoryAdjustmentManage')
 const { handleUnauthorized } = useUnauthorizedRedirect('/dashboard/inventory/warehouses')
@@ -68,7 +72,7 @@ const list = useDataTableList<WarehouseStock>({
     const currentWarehouse = warehouseId.value
     if (!currentWarehouse) return { items: [], totalCount: 0, filteredCount: 0 }
     const result = await getWarehouseStocks(currentWarehouse, { pageNumber: query.page, pageSize: query.pageSize,
-      search: search.value.trim(), hasStock: true,
+      search: search.value.trim(), hasStock: hasStock.value === 'all' ? undefined : hasStock.value === 'positive',
       sortBy: query.sortBy, sortDescending: query.sortDescending, signal: query.signal })
     if (currentWarehouse !== warehouseId.value || query.signal.aborted) throw new DOMException('Aborted', 'AbortError')
     return result
@@ -107,9 +111,9 @@ function startAdjustment(stock: WarehouseStock): void {
   adjustment.value = { ...stock }; newQuantity.value = stock.currentQuantity; reason.value = ''
   modalError.value = ''; conflict.value = false; adjustmentOpen.value = true
 }
-function validQuantity(value: number | string): boolean {
+function validQuantity(value: number | string, opening = true): boolean {
   const quantity = Number(value)
-  return value !== '' && Number.isFinite(quantity) && quantity >= 0 && quantity < 1e15
+  return value !== '' && Number.isFinite(quantity) && (!opening || quantity >= 0) && Math.abs(quantity) < 1e15
     && Math.abs(quantity * 1000 - Math.round(quantity * 1000)) < 0.001
 }
 async function showFailure(error: unknown): Promise<void> {
@@ -138,8 +142,8 @@ async function saveOpening(): Promise<void> {
 async function saveAdjustment(): Promise<void> {
   if (saving.value || !adjustment.value) return
   modalError.value = ''
-  if (!validQuantity(newQuantity.value) || !reason.value.trim() || reason.value.length > 1000) {
-    modalError.value = 'موجودی غیرمنفی با حداکثر سه رقم اعشار و علت اصلاح (تا ۱۰۰۰ نویسه) وارد کنید.'; return
+  if (!validQuantity(newQuantity.value, false) || !reason.value.trim() || reason.value.length > 1000) {
+    modalError.value = 'موجودی با حداکثر سه رقم اعشار و علت اصلاح (تا ۱۰۰۰ نویسه) وارد کنید.'; return
   }
   saving.value = true
   try {
@@ -170,6 +174,10 @@ async function refreshAdjustment(): Promise<void> {
     <div class="card">
       <div class="card-header stock-header">
         <div><h4 class="card-title"><i class="las la-warehouse mr-1" aria-hidden="true"></i> {{ pageTitle }}</h4><p class="page-description text-muted mb-0 mt-1">مشاهده موجودی کالاها، ثبت موجودی اولیه و اصلاح مغایرت‌ها</p></div>
+        <button v-if="canTransfer" type="button" class="btn btn-outline-primary btn-sm"
+                :disabled="warehousesLoading || saving || warehouses.length < 2"
+                :title="warehouses.length < 2 ? 'برای انتقال، حداقل دو انبار تعریف کنید.' : 'انتقال بین انبارها'"
+                @click="transferModal?.open(warehouseId)"><i class="las la-exchange-alt ml-1" aria-hidden="true"></i>انتقال بین انبارها</button>
         <button v-if="canOpen" class="btn btn-primary btn-sm" :disabled="warehousesLoading || saving" @click="startOpening">ثبت موجودی اولیه</button>
       </div>
       <div class="card-body">
@@ -178,6 +186,11 @@ async function refreshAdjustment(): Promise<void> {
           <WarehouseSelect v-model="warehouseId" :options="warehouses" class="stock-warehouse-select"
                            :placeholder="warehousesLoading ? 'در حال دریافت انبارها…' : 'انتخاب انبار'"
                            :disabled="warehousesLoading || saving || openingOpen || adjustmentOpen" />
+          <select v-model="hasStock" class="custom-select custom-select-sm w-auto" aria-label="وضعیت موجودی" :disabled="!warehouseId">
+            <option value="all">همه کالاها</option>
+            <option value="positive">دارای موجودی مثبت</option>
+            <option value="nonpositive">موجودی صفر یا منفی</option>
+          </select>
           <div class="stock-quick-search">
             <i class="las la-search" aria-hidden="true"></i>
             <input v-model="search" type="search" class="form-control form-control-sm" maxlength="200"
@@ -202,6 +215,7 @@ async function refreshAdjustment(): Promise<void> {
         </div>
       </div>
     </div>
+    <WarehouseTransferModal v-if="canTransfer" ref="transferModal" :warehouses="warehouses" @saved="onTransferred" />
     <StockHistoryModal v-if="historyStock" :key="`${historyStock.warehouseId}-${historyStock.productId}`"
                        :stock="historyStock" :warehouse-title="selectedWarehouse?.title ?? ''" @close="historyStock = null" />
     <BaseModal v-model="openingOpen" title="ثبت موجودی اولیه" size="lg" :busy="saving">
@@ -230,7 +244,7 @@ async function refreshAdjustment(): Promise<void> {
         <p>موجودی فعلی: <strong>{{ formatPersianNumber(adjustment.currentQuantity) }}</strong></p>
         <div v-if="modalError" class="alert alert-danger" role="alert">{{ modalError }}</div>
         <button v-if="conflict" class="btn btn-outline-primary mb-3" :disabled="saving" @click="refreshAdjustment">دریافت موجودی جدید و بررسی دوباره</button>
-        <label class="stock-field">موجودی جدید<input v-model="newQuantity" type="number" min="0" max="999999999999999.999" step="0.001" inputmode="decimal" class="form-control" :disabled="saving || conflict"></label>
+        <label class="stock-field">موجودی جدید<input v-model="newQuantity" type="number" min="-999999999999999.999" max="999999999999999.999" step="0.001" inputmode="decimal" class="form-control" :disabled="saving || conflict"></label>
         <p aria-live="polite">اختلاف: <strong dir="ltr" :class="delta > 0 ? 'text-success' : delta < 0 ? 'text-danger' : 'text-muted'">{{ delta > 0 ? '+' : '' }}{{ formatPersianNumber(delta) }}</strong></p>
         <label class="stock-field">علت اصلاح <span class="text-danger">*</span><textarea v-model="reason" class="form-control" maxlength="1000" rows="3" :disabled="saving" placeholder="علت مغایرت یا اصلاح را وارد کنید"></textarea></label>
       </template>

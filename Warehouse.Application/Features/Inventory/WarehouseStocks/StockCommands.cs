@@ -1,3 +1,4 @@
+using Warehouse.Domain.Policies;
 using FluentValidation;
 using MediatR;
 using Warehouse.Application.Common.Interfaces;
@@ -37,10 +38,12 @@ internal sealed class AdjustWarehouseStockValidator : AbstractValidator<AdjustWa
     {
         RuleFor(command => command.WarehouseId).NotEmpty().WithMessage("انبار را انتخاب کنید.");
         RuleFor(command => command.ProductId).NotEmpty().WithMessage("کالا را انتخاب کنید.");
-        RuleFor(command => command.NewQuantity).InclusiveBetween(0, 999999999999999.999m)
-            .WithMessage("موجودی جدید باید غیرمنفی و کمتر از ۱۰۰۰ تریلیون باشد.").PrecisionScale(18, 3, true)
-            .WithMessage("موجودی جدید باید غیرمنفی و حداکثر دارای ۳ رقم اعشار باشد.");
-        RuleFor(command => command.ExpectedQuantity).InclusiveBetween(0, 999999999999999.999m)
+        RuleFor(command => command.NewQuantity).Must(StockQuantityPolicy.Current.Allows)
+            .WithMessage("موجودی انبار نمی‌تواند منفی شود.")
+            .InclusiveBetween(-999999999999999.999m, 999999999999999.999m)
+            .WithMessage("قدر مطلق موجودی جدید باید کمتر از ۱۰۰۰ تریلیون باشد.").PrecisionScale(18, 3, true)
+            .WithMessage("موجودی جدید باید حداکثر دارای ۳ رقم اعشار باشد.");
+        RuleFor(command => command.ExpectedQuantity).InclusiveBetween(-999999999999999.999m, 999999999999999.999m)
             .WithMessage("موجودی مورد انتظار معتبر نیست.").PrecisionScale(18, 3, true).WithMessage("موجودی مورد انتظار معتبر نیست.");
         RuleFor(command => command.Reason).NotEmpty().WithMessage("علت اصلاح الزامی است.")
             .MaximumLength(1000).WithMessage("علت اصلاح را تا ۱۰۰۰ نویسه وارد کنید.");

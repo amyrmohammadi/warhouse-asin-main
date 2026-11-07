@@ -16,6 +16,9 @@ public sealed class GoodsIssueEditingTests
     public async Task ChangingProduct_RequiresDetachingTheLinkedReceiptFirst(bool linked, bool codeOnly)
     {
         await using var context = new ApplicationTestContext();
+        var warehouse = new StorageWarehouse("انبار", null);
+        Register(context, new List<StorageWarehouse> { warehouse });
+        Register(context, new List<StockMovement>());
         var person = new Person("خارج‌کننده", "");
         var unit = new UnitOfMeasure("عدد", null);
         var oldProduct = new Product("قبلی", "OLD", unit.Id, null);
@@ -34,13 +37,14 @@ public sealed class GoodsIssueEditingTests
         Register(context, new List<GoodsReceiptItem> { receiptItem });
         Register(context, new List<Person> { person });
         Register(context, new List<Product> { oldProduct, newProduct });
+        Register(context, new List<WarehouseStockBalance> { new(warehouse.Id, oldProduct.Id, 100), new(warehouse.Id, newProduct.Id, 100) });
         Register(context, new List<UnitOfMeasure> { unit });
         Register(context, new List<GoodsIssueDestination> { destination });
         Register(context, new List<Supplier>());
         var result = await context.Sender.Send(new SaveGoodsIssueCommand(issue.Id, "OUT-CHANGED",
             issue.IssuedAtUtc, "تغییر", person.Id, null,
             [new SaveGoodsIssueItem(codeOnly ? oldProduct.Id : newProduct.Id, newProduct.Code, 1, null,
-                destination.Id, null, GoodsIssueExitReason.Other, null, null, null, Id: item.Id)], issue.ConcurrencyStamp));
+                destination.Id, null, GoodsIssueExitReason.Other, null, null, null, WarehouseId: warehouse.Id, Id: item.Id)], issue.ConcurrencyStamp));
         Assert.Equal(!linked, result.IsSuccess);
         if (linked)
         {
@@ -62,6 +66,9 @@ public sealed class GoodsIssueEditingTests
     public async Task SaveLinkedIssue_PreservesRetainedItemIds_AndOnlyDetachesRemovedItems(bool removeLinked, bool finalized)
     {
         await using var context = new ApplicationTestContext();
+        var warehouse = new StorageWarehouse("انبار", null);
+        Register(context, new List<StorageWarehouse> { warehouse });
+        Register(context, new List<StockMovement>());
         var person = new Person("خارج‌کننده", "");
         var unit = new UnitOfMeasure("عدد", null);
         var product = new Product("کالا", "P-1", unit.Id, null);
@@ -81,14 +88,15 @@ public sealed class GoodsIssueEditingTests
         Register(context, new List<GoodsReceiptItem> { receiptItem });
         Register(context, new List<Person> { person });
         Register(context, new List<Product> { product });
+        Register(context, new List<WarehouseStockBalance> { new(warehouse.Id, product.Id, 100) });
         Register(context, new List<UnitOfMeasure> { unit });
         Register(context, new List<GoodsIssueDestination> { destination });
         Register(context, new List<Supplier>());
         var selected = removeLinked ? new[] { otherItem } : new[] { linkedItem, otherItem };
         var requests = selected.Select(item => new SaveGoodsIssueItem(product.Id, product.Code, 9, null,
-            destination.Id, null, GoodsIssueExitReason.Other, "ویرایش", null, null, Id: item.Id)).ToList();
+            destination.Id, null, GoodsIssueExitReason.Other, "ویرایش", null, null, WarehouseId: warehouse.Id, Id: item.Id)).ToList();
         requests.Add(new SaveGoodsIssueItem(product.Id, product.Code, 3, null, destination.Id, null,
-            GoodsIssueExitReason.Other, "جدید", null, null));
+            GoodsIssueExitReason.Other, "جدید", null, null, WarehouseId: warehouse.Id));
 
         var result = await context.Sender.Send(new SaveGoodsIssueCommand(issue.Id, "OUT-EDITED",
             issue.IssuedAtUtc, "ویرایش سند", person.Id, null, requests, issue.ConcurrencyStamp));

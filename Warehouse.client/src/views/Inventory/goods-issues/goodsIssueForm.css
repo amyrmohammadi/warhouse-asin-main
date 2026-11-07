@@ -43,7 +43,7 @@
   border-collapse: separate;
   border-spacing: 0;
   font-size: .74rem;
-  min-width: calc(var(--row-width) + var(--product-width) + var(--code-width) + var(--unit-width) + var(--quantity-width) + var(--asset-width) + var(--destination-width) + var(--shipping-location-width) + var(--reason-width) + var(--description-width) + var(--delivering-width) + var(--returnable-width) + var(--return-width) + var(--row-width));
+  min-width: calc(var(--row-width) + var(--product-width) + var(--code-width) + var(--unit-width) + var(--quantity-width) + var(--asset-width) + var(--destination-width) + var(--shipping-location-width) + var(--shipping-location-width) + var(--reason-width) + var(--description-width) + var(--delivering-width) + var(--returnable-width) + var(--return-width) + var(--row-width));
   table-layout: fixed;
   width: 100%;
 }

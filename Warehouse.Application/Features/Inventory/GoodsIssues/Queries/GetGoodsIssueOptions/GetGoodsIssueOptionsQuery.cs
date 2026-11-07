@@ -35,8 +35,18 @@ internal sealed class GetGoodsIssueOptionsQueryHandler(IUnitOfWork<Guid> unitOfW
                     Title = unit.Title,
                     Description = unit.Description
                 }), cancellationToken);
+        var warehouseRepository = unitOfWork.Repository<StorageWarehouse>();
+        var warehouses = await warehouseRepository.ToListAsync(warehouseRepository.Entities
+            .OrderBy(warehouse => warehouse.Title).Select(warehouse => new TitledMasterDataSummary
+            {
+                Id = warehouse.Id,
+                ConcurrencyStamp = warehouse.ConcurrencyStamp,
+                Title = warehouse.Title,
+                Description = warehouse.Description
+            }), cancellationToken);
         return Result<GoodsIssueOptions>.Success(new GoodsIssueOptions
         {
+            Warehouses = warehouses,
             People = people,
             UnitsOfMeasure = units
         });

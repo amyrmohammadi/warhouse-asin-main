@@ -30,6 +30,15 @@ public static class PermissionPolicyNames
 
     public static class Inventory
     {
+        public const string DepartmentDeliveriesRead = nameof(AppPermission.DepartmentDeliveriesRead);
+        public const string DepartmentDeliveriesCreate = nameof(AppPermission.DepartmentDeliveriesCreate);
+        public const string DepartmentDeliveriesUpdate = nameof(AppPermission.DepartmentDeliveriesUpdate);
+        public const string DepartmentDeliveriesDelete = nameof(AppPermission.DepartmentDeliveriesDelete);
+        public const string DepartmentReceiptsRead = nameof(AppPermission.DepartmentReceiptsRead);
+        public const string DepartmentReceiptsCreate = nameof(AppPermission.DepartmentReceiptsCreate);
+        public const string DepartmentReceiptsUpdate = nameof(AppPermission.DepartmentReceiptsUpdate);
+        public const string DepartmentReceiptsDelete = nameof(AppPermission.DepartmentReceiptsDelete);
+        public const string WarehouseTransferManage = nameof(AppPermission.WarehouseTransferManage);
         public const string WarehouseStockView = nameof(AppPermission.WarehouseStockView);
         public const string WarehouseOpeningBalanceManage = nameof(AppPermission.WarehouseOpeningBalanceManage);
         public const string WarehouseInventoryAdjustmentManage = nameof(AppPermission.WarehouseInventoryAdjustmentManage);
@@ -68,11 +77,26 @@ public static class PermissionPolicyNames
 
     public static IReadOnlyCollection<PermissionPolicyGroup> Groups { get; } =
     [
+        new("department-deliveries", "تحویل به واحد",
+        [
+            new(Inventory.DepartmentDeliveriesRead, "مشاهده اسناد تحویل به واحد"),
+            new(Inventory.DepartmentDeliveriesCreate, "ثبت تحویل به واحد"),
+            new(Inventory.DepartmentDeliveriesUpdate, "ویرایش تحویل به واحد"),
+            new(Inventory.DepartmentDeliveriesDelete, "حذف تحویل به واحد")
+        ]),
+        new("department-receipts", "برگشت از واحد",
+        [
+            new(Inventory.DepartmentReceiptsRead, "مشاهده اسناد برگشت از واحد"),
+            new(Inventory.DepartmentReceiptsCreate, "ثبت برگشت از واحد"),
+            new(Inventory.DepartmentReceiptsUpdate, "ویرایش برگشت از واحد"),
+            new(Inventory.DepartmentReceiptsDelete, "حذف برگشت از واحد")
+        ]),
         new("warehouse-stock", "موجودی انبارها",
         [
             new(Inventory.WarehouseStockView, "مشاهده موجودی انبارها"),
             new(Inventory.WarehouseOpeningBalanceManage, "ثبت موجودی اولیه انبار"),
-            new(Inventory.WarehouseInventoryAdjustmentManage, "اصلاح موجودی انبار")
+            new(Inventory.WarehouseInventoryAdjustmentManage, "اصلاح موجودی انبار"),
+            new(Inventory.WarehouseTransferManage, "انتقال کالا بین انبارها")
         ]),
         new(
             "users",

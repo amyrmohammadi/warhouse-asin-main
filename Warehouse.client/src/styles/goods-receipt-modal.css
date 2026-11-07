@@ -1,0 +1,4 @@
+.goods-receipt-modal .modal-dialog { margin: 1.5rem auto; max-height: 85vh; max-width: 1450px; width: calc(100vw - 3rem); }
+@media (max-width: 575px) {
+  .goods-receipt-modal .modal-dialog { margin: .25rem auto; max-width: calc(100vw - .5rem); width: calc(100vw - .5rem); }
+}

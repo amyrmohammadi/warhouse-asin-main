@@ -18,6 +18,7 @@ import { useGoodsIssueForm, type ConfirmOptions } from './useGoodsIssueForm'
 
 const props = defineProps<{
   people: PersonSelectOption[]
+  warehouses: Array<{ id: string; title: string }>
   units: UnitOfMeasure[]
   printDocument: (issue: GoodsIssue) => Promise<void>
 }>()
@@ -113,6 +114,7 @@ defineExpose({ openCreate, openEdit, removeDocument })
                 <th class="goods-issue-list-code-cell">کد کالا <span class="text-danger">*</span></th>
                 <th class="goods-issue-list-product-unit-cell">واحد کالا <span class="text-danger">*</span></th>
                 <th class="goods-issue-list-quantity-cell">تعداد <span class="text-danger">*</span></th>
+                <th class="goods-issue-list-shipping-location-cell">انبار خروج <span class="text-danger">*</span></th>
                 <th class="goods-issue-list-asset-cell">شماره اموال</th>
                 <th class="goods-issue-list-destination-cell">مقصد <span class="text-danger">*</span></th>
                 <th class="goods-issue-list-shipping-location-cell">مکان ارسال</th>
@@ -165,6 +167,16 @@ defineExpose({ openCreate, openEdit, removeDocument })
                          inputmode="decimal" aria-label="تعداد" :disabled="saving"
                          v-bind="entryFieldAttrs(item.key, 'quantity')" @input="clearRowError(item, 'quantity')" />
                   <small v-if="rowError(item, 'quantity')" class="invalid-feedback d-block goods-issue-cell-error">{{ rowError(item, 'quantity') }}</small>
+                </td>
+                <td class="goods-issue-list-shipping-location-cell">
+                  <select v-model="item.warehouseId" class="form-control form-control-sm"
+                          :class="{ 'is-invalid': rowError(item, 'warehouse') }" aria-label="انبار خروج"
+                          :disabled="saving" v-bind="entryFieldAttrs(item.key, 'warehouse')"
+                          @change="clearRowError(item, 'warehouse')">
+                    <option value="">انتخاب انبار</option>
+                    <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.title }}</option>
+                  </select>
+                  <small v-if="rowError(item, 'warehouse')" class="invalid-feedback d-block goods-issue-cell-error">{{ rowError(item, 'warehouse') }}</small>
                 </td>
                 <td class="goods-issue-list-asset-cell">
                   <input v-model="item.assetNumber" class="form-control form-control-sm" maxlength="100"
@@ -299,6 +311,16 @@ defineExpose({ openCreate, openEdit, removeDocument })
                               @update:text="onShippingLocationText(item, $event)"
                               @select="selectShippingLocation(item, $event)"
                               @clear="clearShippingLocation(item)" />
+            </div>
+            <div class="form-group">
+              <label>انبار خروج <span class="text-danger">*</span></label>
+              <select v-model="item.warehouseId" class="form-control"
+                      :class="{ 'is-invalid': rowError(item, 'warehouse') }" :disabled="saving"
+                      @change="clearRowError(item, 'warehouse')">
+                <option value="">انتخاب انبار</option>
+                <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.title }}</option>
+              </select>
+              <small v-if="rowError(item, 'warehouse')" class="invalid-feedback d-block">{{ rowError(item, 'warehouse') }}</small>
             </div>
             <div class="form-group">
               <label>علت خروج</label>

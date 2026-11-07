@@ -23,6 +23,8 @@ internal static class GoodsIssueProjection
                 {
                     Id = item.Id,
                     GoodsReceiptItemIds = item.GoodsReceiptItems.Select(receiptItem => receiptItem.Id).ToArray(),
+                    WarehouseId = item.WarehouseId,
+                    WarehouseTitle = item.Warehouse == null ? null : item.Warehouse.Title,
                     ProductId = item.ProductId,
                     ProductTitle = item.Product == null ? null : item.Product.Title,
                     ProductUnitOfMeasureTitle = item.Product == null ? null : item.Product.UnitOfMeasure.Title,

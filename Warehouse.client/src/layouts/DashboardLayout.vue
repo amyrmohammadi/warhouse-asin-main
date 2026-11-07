@@ -130,6 +130,8 @@
     () => session.value?.permissions.includes('GoodsReceiptsRead') ?? false
   )
 
+  const canReadDepartmentDeliveries = computed(() => session.value?.permissions.includes('DepartmentDeliveriesRead') ?? false)
+  const canReadDepartmentReceipts = computed(() => session.value?.permissions.includes('DepartmentReceiptsRead') ?? false)
   const canReadWarehouseStock = computed(
     () => session.value?.permissions.includes('WarehouseStockView') ?? false
   )
@@ -668,6 +670,8 @@
             </RouterLink>
           </li>
 
+          <li v-if="canReadDepartmentDeliveries"><RouterLink class="ai-icon" to="/dashboard/inventory/department-deliveries"><i class="las la-people-carry" aria-hidden="true"></i><span class="nav-text">تحویل به واحدها</span></RouterLink></li>
+          <li v-if="canReadDepartmentReceipts"><RouterLink class="ai-icon" to="/dashboard/inventory/department-receipts"><i class="las la-undo-alt" aria-hidden="true"></i><span class="nav-text">برگشت از واحدها</span></RouterLink></li>
           <li v-if="canReadInvoices">
             <RouterLink class="ai-icon"
                         to="/dashboard/inventory/invoices"
@@ -775,6 +779,9 @@
                 </RouterLink>
               </li>
 
+              <li>
+                <RouterLink to="/dashboard/master-data/departments" :class="{ 'submenu-active': isSubmenuActive('/dashboard/master-data/departments') }">واحدها</RouterLink>
+              </li>
               <li>
                 <RouterLink to="/dashboard/master-data/warehouses"
                             :class="{

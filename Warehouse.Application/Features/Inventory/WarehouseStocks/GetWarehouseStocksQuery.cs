@@ -85,7 +85,7 @@ internal sealed class GetWarehouseStocksHandler(IUnitOfWork<Guid> unitOfWork)
             query = query.Where(row => row.ProductCode.Contains(search) || row.ProductTitle.Contains(search));
         }
         if (request.HasStock.HasValue)
-            query = request.HasStock.Value ? query.Where(row => row.CurrentQuantity > 0) : query.Where(row => row.CurrentQuantity == 0);
+            query = request.HasStock.Value ? query.Where(row => row.CurrentQuantity > 0) : query.Where(row => row.CurrentQuantity <= 0);
         var filteredIds = query.Select(row => row.ProductId);
         var filtered = await products.CountAsync(products.Entities.Where(product => filteredIds.Contains(product.Id)), token);
         query = (request.SortBy?.ToLowerInvariant(), request.SortDescending) switch

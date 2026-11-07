@@ -31,4 +31,5 @@ public sealed record SaveGoodsIssueItemRequest(
     Guid? UnitOfMeasureId = null,
     Guid? ShippingLocationId = null,
     bool IsReturnable = true,
-    Guid? Id = null);
+    Guid? Id = null,
+    Guid? WarehouseId = null);

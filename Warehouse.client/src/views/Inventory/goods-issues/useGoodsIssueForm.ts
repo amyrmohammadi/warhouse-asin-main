@@ -33,6 +33,7 @@ import { focusEntryField } from '@/utils/entryFocus'
 export interface FormItem {
   key: number
   id: string | null
+  warehouseId: string
   productId: string | null
   productCode: string
   productTitle: string
@@ -66,11 +67,11 @@ interface Dependencies {
   onSaved: (reason: 'created' | 'updated' | 'deleted') => void
 }
 
-type ItemField = 'product' | 'code' | 'unit' | 'quantity' | 'assetNumber' | 'destination'
+type ItemField = 'warehouse' | 'product' | 'code' | 'unit' | 'quantity' | 'assetNumber' | 'destination'
   | 'shippingLocation' | 'exitReason' | 'description' | 'deliveringUnit' | 'returnAtLocal'
 
 const ITEM_FIELD_MAP: [string, ItemField][] = [
-  ['productid', 'product'], ['producttitle', 'product'], ['productcode', 'code'],
+  ['warehouse', 'warehouse'], ['productid', 'product'], ['producttitle', 'product'], ['productcode', 'code'],
   ['unitofmeasureid', 'unit'], ['quantity', 'quantity'],
   ['assetnumber', 'assetNumber'], ['destination', 'destination'], ['shippinglocation', 'shippingLocation'],
   ['exitreason', 'exitReason'],
@@ -85,6 +86,7 @@ function newItem(key: number): FormItem {
   return {
     key,
     id: null,
+    warehouseId: '',
     productId: null,
     productCode: '',
     productTitle: '',
@@ -107,7 +109,7 @@ function newItem(key: number): FormItem {
 
 function itemHasContent(item: FormItem): boolean {
   return Boolean(
-    item.productId || item.productTitle.trim() || item.productCode.trim() || item.quantity !== null
+    item.warehouseId || item.productId || item.productTitle.trim() || item.productCode.trim() || item.quantity !== null
     || item.assetNumber.trim() || item.destinationId || item.destinationTitle.trim()
     || item.shippingLocationId || item.shippingLocationTitle.trim()
     || item.description.trim() || item.deliveringUnit.trim()
@@ -214,6 +216,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
       })
       entry.reset(issue.items.map(item => Object.assign(entry.newRow(), {
         id: item.id,
+        warehouseId: item.warehouseId ?? '',
         productId: item.productId,
         productCode: item.productCode,
         productTitle: item.productTitle ?? '',
@@ -250,7 +253,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
 
   function selectProduct(item: FormItem, product: Product): void {
     entry.inheritFromPrevious(item, [
-      'destinationId', 'destinationTitle', 'shippingLocationId', 'shippingLocationTitle',
+      'warehouseId', 'destinationId', 'destinationTitle', 'shippingLocationId', 'shippingLocationTitle',
       'exitReason', 'isReturnable',
     ])
     item.productId = product.id
@@ -268,7 +271,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
     if (field === 'title') item.productTitle = value
     else item.productCode = value
     entry.inheritFromPrevious(item, [
-      'destinationId', 'destinationTitle', 'shippingLocationId', 'shippingLocationTitle',
+      'warehouseId', 'destinationId', 'destinationTitle', 'shippingLocationId', 'shippingLocationTitle',
       'exitReason', 'isReturnable',
     ])
     clearRowError(item, field === 'title' ? 'product' : 'code')
@@ -353,6 +356,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
         if (!item.productTitle.trim()) set('product', 'عنوان کالای جدید الزامی است.')
         if (!item.productUnitOfMeasureId) set('unit', 'واحد کالای جدید را از فهرست انتخاب کنید.')
       }
+      if (!item.warehouseId) set('warehouse', 'انبار خروج را انتخاب کنید.')
       if (!item.quantity || item.quantity <= 0) set('quantity', 'تعداد باید بزرگ‌تر از صفر باشد.')
       if (!item.destinationTitle.trim()) set('destination', 'مقصد الزامی است.')
       else if (isNewDestination(item) && !permissions.canManageMasterData)
@@ -398,6 +402,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
       concurrencyStamp: editingId.value ? concurrencyStamp.value : null,
       items: entry.rowsForSubmission.value.map(item => ({
         id: item.id,
+        warehouseId: item.warehouseId || null,
         productId: item.productId,
         productCode: item.productCode.trim(),
         productTitle: item.productId ? null : item.productTitle.trim(),

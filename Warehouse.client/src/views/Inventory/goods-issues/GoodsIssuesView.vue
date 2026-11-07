@@ -103,7 +103,7 @@ const importSummary = ref<GoodsIssueImportSummary | null>(null)
 
 const { handleUnauthorized } = useUnauthorizedRedirect('/dashboard/inventory/goods-issues')
 const options = useGoodsIssueOptions(handleUnauthorized)
-const { people, units, loading: optionsLoading } = options
+const { people, units, warehouses, loading: optionsLoading } = options
 void options.load()
 
 const filters = useFilterState(() => list.reload(true))
@@ -254,6 +254,7 @@ const columns: Record<TableMode, ColumnsConfig[]> = {
     { data: 'productCode', name: 'productCode', title: 'کد کالا', className: 'min-tablet-l' },
     { data: 'productTitle', name: 'productTitle', title: 'عنوان کالا', className: 'all inventory-product-title-column' },
     { data: 'quantity', name: 'quantity', title: 'تعداد', className: 'min-tablet-l text-bold' },
+    { data: 'warehouseTitle', name: 'warehouseTitle', title: 'انبار خروج', className: 'min-tablet-l', defaultContent: '', orderable: false },
     { data: 'assetNumber', name: 'assetNumber', title: 'شماره اموال', className: 'min-tablet-l' },
     { data: 'destinationTitle', name: 'destinationTitle', title: 'مقصد', className: 'min-tablet-l' },
     { data: 'shippingLocationTitle', name: 'shippingLocationTitle', title: 'مکان ارسال', className: 'min-tablet-l goods-issue-location-column', width: '220px' },
@@ -480,7 +481,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
   </Teleport>
-  <GoodsIssueFormModal ref="formModal" :people="people" :units="units" :print-document="printDocument" @saved="onSaved" />
+  <GoodsIssueFormModal ref="formModal" :people="people" :units="units" :warehouses="warehouses" :print-document="printDocument" @saved="onSaved" />
   <GoodsIssueImportModal :model-value="importOpen" :file="importFile" @update:model-value="onImportOpenChange"
                          @imported="onImported" />
 

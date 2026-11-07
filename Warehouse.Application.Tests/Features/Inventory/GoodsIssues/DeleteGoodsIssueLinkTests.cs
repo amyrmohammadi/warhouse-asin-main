@@ -23,8 +23,10 @@ public sealed class DeleteGoodsIssueLinkTests
         itemRepository.Entities.Returns(new[] { receiptItem }.AsQueryable());
         itemRepository.ToListAsync(Arg.Any<IQueryable<GoodsReceiptItem>>(), Arg.Any<CancellationToken>())
             .Returns([receiptItem]);
+        itemRepository.GetByIdAsync(receiptItem.Id, Arg.Any<CancellationToken>()).Returns(receiptItem);
         context.UnitOfWork.Repository<GoodsReceiptItem>().Returns(itemRepository);
 
+        GoodsIssueInventoryTestData.Register(context, new List<StockMovement>());
         var result = await context.Sender.Send(new DeleteGoodsIssueCommand(issue.Id));
 
         Assert.True(result.IsSuccess);

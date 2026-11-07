@@ -19,6 +19,8 @@ export interface StockHistoryRow {
   movementType: string | number
   quantityDelta: number
   description: string | null
+  transferId: string | null
+  relatedWarehouseTitle: string | null
   isReversal: boolean
 }
 export interface StockHistoryPage { items: StockHistoryRow[]; totalCount: number }
@@ -84,4 +86,21 @@ export async function adjustWarehouseStock(stock: WarehouseStock, newQuantity: n
       expectedQuantity: stock.currentQuantity, rowVersion: stock.rowVersion, reason }),
   })
   return result.messages[0] ?? 'موجودی کالا با موفقیت اصلاح شد.'
+}
+
+export interface WarehouseTransferRequest {
+  transferId: string
+  sourceWarehouseId: string
+  destinationWarehouseId: string
+  items: Array<{ productId: string; quantity: number }>
+  description: string | null
+}
+export async function getTransferWarehouses(): Promise<StockWarehouse[]> {
+  return (await request<StockWarehouse[]>('/endpoint/inventory/warehouse-transfers/options')).data
+}
+export async function transferWarehouseStock(payload: WarehouseTransferRequest): Promise<string> {
+  const result = await request<null>('/endpoint/inventory/warehouse-transfers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  })
+  return result.messages[0] ?? 'انتقال بین انبارها با موفقیت ثبت شد.'
 }

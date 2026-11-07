@@ -152,7 +152,8 @@ public sealed class ProductsController(
     }
 
     private async Task<bool> CanSelectStockProductsAsync() =>
-        (await authorizationService.AuthorizeAsync(User, PermissionPolicyNames.Inventory.WarehouseOpeningBalanceManage)).Succeeded;
+        (await authorizationService.AuthorizeAsync(User, PermissionPolicyNames.Inventory.WarehouseOpeningBalanceManage)).Succeeded ||
+        (await authorizationService.AuthorizeAsync(User, PermissionPolicyNames.Inventory.WarehouseTransferManage)).Succeeded;
 
     private async Task<bool> CanReadProductsAsync()
     {
@@ -166,7 +167,13 @@ public sealed class ProductsController(
             PermissionPolicyNames.Inventory.GoodsReceiptsReceiptRegistration,
             PermissionPolicyNames.Inventory.GoodsIssuesRead,
             PermissionPolicyNames.Inventory.GoodsIssuesCreate,
-            PermissionPolicyNames.Inventory.GoodsIssuesUpdate
+            PermissionPolicyNames.Inventory.GoodsIssuesUpdate,
+            PermissionPolicyNames.Inventory.DepartmentDeliveriesRead,
+            PermissionPolicyNames.Inventory.DepartmentDeliveriesCreate,
+            PermissionPolicyNames.Inventory.DepartmentDeliveriesUpdate,
+            PermissionPolicyNames.Inventory.DepartmentReceiptsRead,
+            PermissionPolicyNames.Inventory.DepartmentReceiptsCreate,
+            PermissionPolicyNames.Inventory.DepartmentReceiptsUpdate
         };
 
         foreach (var policy in policies)

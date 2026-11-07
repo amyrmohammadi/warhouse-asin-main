@@ -195,7 +195,7 @@ public sealed class GoodsIssuesController(
         worksheet.RightToLeft = true;
         string[] headers = ["ردیف", "کد خروج", "تاریخ خروج", "خارج‌کننده", "توضیحات کلی",
             "کد کالا", "عنوان کالا", "تعداد", "شماره اموال", "مقصد", "مکان ارسال", "علت خروج",
-            "توضیحات ردیف", "واحد تحویل‌دهنده", "برگشت داده می‌شود", "تاریخ عودت"];
+            "توضیحات ردیف", "واحد تحویل‌دهنده", "برگشت داده می‌شود", "تاریخ عودت", "انبار خروج"];
         for (var column = 1; column <= headers.Length; column++)
             worksheet.Cell(1, column).Value = headers[column - 1];
 
@@ -225,6 +225,7 @@ public sealed class GoodsIssuesController(
                 worksheet.Cell(row, 14).Value = item.DeliveringUnit;
                 worksheet.Cell(row, 15).Value = item.IsReturnable ? "بله" : "خیر";
                 worksheet.Cell(row, 16).Value = item.ReturnAtUtc.HasValue ? FormatPersianDate(item.ReturnAtUtc.Value) : string.Empty;
+                worksheet.Cell(row, 17).Value = item.WarehouseTitle ?? string.Empty;
                 row++;
             }
             if (result.Data.Items.Count < ExportBatchSize || row - 2 >= result.Data.FilteredCount) break;
@@ -250,7 +251,7 @@ public sealed class GoodsIssuesController(
             item.ProductId, item.ProductCode, item.Quantity, item.AssetNumber, item.DestinationId,
             item.DestinationTitle, item.ExitReason, item.Description, item.DeliveringUnit,
             item.ReturnAtUtc, item.ProductTitle, item.UnitOfMeasureId,
-            item.ShippingLocationId, item.IsReturnable, item.Id)).ToArray(), request.ConcurrencyStamp);
+            item.ShippingLocationId, item.IsReturnable, item.WarehouseId, item.Id)).ToArray(), request.ConcurrencyStamp);
 
     private static bool CreatesMasterData(SaveGoodsIssueRequest request) =>
         (!request.IssuerId.HasValue && !string.IsNullOrWhiteSpace(request.IssuerFullName)) ||
