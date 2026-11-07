@@ -246,7 +246,7 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
     }
 
     private static void SetRightToLeftTextDirection(XDocument sheet, XDocument styles,
-        string[] sharedStrings, Dictionary<string, string> rightToLeftStyles)
+     string[] sharedStrings, Dictionary<string, string> rightToLeftStyles)
     {
         var formats = styles.Root!.Element(Main + "cellXfs")!;
         foreach (var cell in sheet.Descendants(Main + "c"))
@@ -254,33 +254,64 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
             var text = (string?)cell.Attribute("t") == "s"
                 ? sharedStrings[(int)cell.Element(Main + "v")!]
                 : string.Concat(cell.Descendants(Main + "t").Select(value => value.Value));
+
+            // سلول خالی را رد کن.
+            if (string.IsNullOrWhiteSpace(text)) continue;
+
             var address = (string?)cell.Attribute("r") ?? "";
-            var isQuantity = address.StartsWith('D') && int.TryParse(address.AsSpan(1), out var rowNumber)
-                && rowNumber >= FirstDataRow && text.Length > 0 && char.IsDigit(text[0]);
-            if (!isQuantity && !text.Any(character => char.IsLetter(character) &&
-                    (character is >= '\u0590' and <= '\u08ff' or >= '\ufb1d' and <= '\ufefc'))) continue;
-            var originalStyle = (string?)cell.Attribute("s") ?? "0";
-            var readingOrder =  "1";
-            var styleKey = originalStyle + ":" + readingOrder;
-            if (!rightToLeftStyles.TryGetValue(styleKey, out var rightToLeftStyle))
+
+            // ستون مقدار (D) باید LTR بماند تا «عدد سپس واحد» درست دیده شود.
+            var isQuantityColumn = address.StartsWith("D", StringComparison.Ordinal);
+
+            // بقیه سلول‌ها (شامل متن‌های فقط-علامت مثل ":" و "........") RTL شوند.
+            if (!isQuantityColumn)
             {
-                var format = new XElement(formats.Elements().ElementAt(int.Parse(originalStyle, CultureInfo.InvariantCulture)));
-                var alignment = format.Element(Main + "alignment");
-                if (alignment is null)
+                var originalStyle = (string?)cell.Attribute("s") ?? "0";
+                if (!rightToLeftStyles.TryGetValue(originalStyle, out var rightToLeftStyle))
                 {
-                    alignment = new XElement(Main + "alignment");
-                    var following = format.Elements().FirstOrDefault(element => element.Name.LocalName is "protection" or "extLst");
-                    if (following is null) format.Add(alignment);
-                    else following.AddBeforeSelf(alignment);
+                    var format = new XElement(formats.Elements().ElementAt(int.Parse(originalStyle, CultureInfo.InvariantCulture)));
+                    var alignment = format.Element(Main + "alignment");
+                    if (alignment is null)
+                    {
+                        alignment = new XElement(Main + "alignment");
+                        var following = format.Elements().FirstOrDefault(element => element.Name.LocalName is "protection" or "extLst");
+                        if (following is null) format.Add(alignment);
+                        else following.AddBeforeSelf(alignment);
+                    }
+                    alignment.SetAttributeValue("readingOrder", "2");
+                    format.SetAttributeValue("applyAlignment", "1");
+                    rightToLeftStyle = formats.Elements().Count().ToString(CultureInfo.InvariantCulture);
+                    formats.Add(format);
+                    rightToLeftStyles.Add(originalStyle, rightToLeftStyle);
                 }
-                // Keep quantity before its unit visually; Persian prose retains RTL punctuation.
-                alignment.SetAttributeValue("readingOrder", readingOrder);
-                format.SetAttributeValue("applyAlignment", "1");
-                rightToLeftStyle = formats.Elements().Count().ToString(CultureInfo.InvariantCulture);
-                formats.Add(format);
-                rightToLeftStyles.Add(styleKey, rightToLeftStyle);
+                cell.SetAttributeValue("s", rightToLeftStyle);
             }
-            cell.SetAttributeValue("s", rightToLeftStyle);
+            else
+            {
+                // برای ستون مقدار: فقط اگر متن با رقم شروع شود LTR بده، در غیر این‌صورت RTL.
+                var startsWithDigit = text.TrimStart().Length > 0 && char.IsDigit(text.TrimStart()[0]);
+                var readingOrder = startsWithDigit ? "1" : "2";
+                var originalStyle = (string?)cell.Attribute("s") ?? "0";
+                var styleKey = originalStyle + ":" + readingOrder;
+                if (!rightToLeftStyles.TryGetValue(styleKey, out var targetStyle))
+                {
+                    var format = new XElement(formats.Elements().ElementAt(int.Parse(originalStyle, CultureInfo.InvariantCulture)));
+                    var alignment = format.Element(Main + "alignment");
+                    if (alignment is null)
+                    {
+                        alignment = new XElement(Main + "alignment");
+                        var following = format.Elements().FirstOrDefault(element => element.Name.LocalName is "protection" or "extLst");
+                        if (following is null) format.Add(alignment);
+                        else following.AddBeforeSelf(alignment);
+                    }
+                    alignment.SetAttributeValue("readingOrder", readingOrder);
+                    format.SetAttributeValue("applyAlignment", "1");
+                    targetStyle = formats.Elements().Count().ToString(CultureInfo.InvariantCulture);
+                    formats.Add(format);
+                    rightToLeftStyles.Add(styleKey, targetStyle);
+                }
+                cell.SetAttributeValue("s", targetStyle);
+            }
         }
         formats.SetAttributeValue("count", formats.Elements().Count());
     }
