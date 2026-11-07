@@ -23,6 +23,8 @@ public sealed class GoodsIssue : ConcurrencyEntity<Guid>
     public Guid IssuerId { get; private set; }
     public Person Issuer { get; private set; } = null!;
     public ICollection<GoodsIssueItem> Items { get; private set; } = [];
+    public Guid? WarehouseId { get; private set; }
+    
 
     public void Update(string issueNumber, DateTimeOffset issuedAtUtc, string? description, Guid issuerId)
     {

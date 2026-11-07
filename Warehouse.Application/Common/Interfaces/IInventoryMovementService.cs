@@ -8,6 +8,9 @@ public interface IInventoryMovementService
     // Caller owns a serializable transaction and saves the document, entries and balances together.
     Task<Result> SynchronizeGoodsReceiptAsync(Guid documentId,
         IReadOnlyCollection<GoodsReceiptItem> currentItems, CancellationToken cancellationToken);
+    
+    Task<Result> SynchronizeGoodsIssueAsync(Guid documentId,
+        IReadOnlyCollection<GoodsIssueItem> currentItems, CancellationToken cancellationToken);
 
     Task<Result> RegisterOpeningBalancesAsync(Guid warehouseId,
         IReadOnlyCollection<OpeningStockItem> items, CancellationToken cancellationToken);

@@ -11,6 +11,7 @@ public sealed record CreateGoodsReceiptCommand(
     Guid? DelivererId,
     string? DelivererFullName,
     string PageNumber,
+    
     IReadOnlyCollection<CreateGoodsReceiptItem> Items)
     : IRequest<Result<GoodsReceiptSummary>>;
 

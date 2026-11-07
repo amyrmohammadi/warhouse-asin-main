@@ -13,6 +13,73 @@ public sealed class InventoryMovementService(IUnitOfWork<Guid> unitOfWork, TimeP
     private readonly Dictionary<(Guid Warehouse, Guid Product), WarehouseStockBalance> _balances = [];
     private readonly Dictionary<Guid, List<StockMovement>> _history = [];
 
+  public async Task<Result> SynchronizeGoodsIssueAsync(Guid documentId,
+    IReadOnlyCollection<GoodsIssueItem> currentItems, CancellationToken cancellationToken)
+{
+    var movements = unitOfWork.Repository<StockMovement>();
+    if (!_history.TryGetValue(documentId, out var history))
+    {
+        history = (await movements.ToListAsync(movements.Entities.Where(movement =>
+            movement.MovementType == InventoryMovementType.GoodsIssue &&
+            movement.SourceDocumentId == documentId), cancellationToken)).ToList();
+        _history[documentId] = history;
+    }
+
+    // Never infer historical inventory from the old document's warehouse alone.
+    var previous = history.GroupBy(m => (SourceLineId: (Guid?)m.SourceLineId, m.WarehouseId, m.ProductId))
+        .ToDictionary(group => group.Key, group => group.Sum(m => m.QuantityDelta));
+
+    // Goods issue removes stock: target delta is -quantity.
+    // Normalize ProductId to non-nullable Guid so keys match `previous`.
+    var desired = currentItems
+        .Where(item => item.WarehouseId.HasValue && item.ProductId.HasValue)
+        .ToDictionary(
+            item => (SourceLineId: (Guid?)item.Id,
+                     WarehouseId: item.WarehouseId!.Value,
+                     ProductId: item.ProductId!.Value),
+            item => item.Quantity);
+
+    var changes = previous.Keys.Union(desired.Keys)
+        .Select(key => (Key: key, Delta: -desired.GetValueOrDefault(key) - previous.GetValueOrDefault(key)))
+        .Where(change => change.Delta != 0)
+        .ToArray();
+    if (changes.Length == 0) return Result.Success();
+
+    var pending = new List<(WarehouseStockBalance Balance, decimal Delta)>();
+    // Stable lock order reduces contention between documents touching the same warehouses.
+    foreach (var group in changes
+                 .GroupBy(change => (Warehouse: change.Key.WarehouseId, Product: change.Key.ProductId))
+                 .OrderBy(group => group.Key.Warehouse)
+                 .ThenBy(group => group.Key.Product))
+    {
+        var balance = await LoadBalanceAsync(group.Key.Warehouse, group.Key.Product, cancellationToken)
+            ?? await AddBalanceAsync(group.Key.Warehouse, group.Key.Product, cancellationToken);
+        var delta = group.Sum(change => change.Delta);
+        pending.Add((balance, delta));
+    }
+
+    // Occurrence is the actual application time, never the backdated issue date.
+    var now = clock.GetUtcNow();
+    foreach (var change in changes)
+    {
+        var key = change.Key;
+        var prior = history.LastOrDefault(m => m.SourceLineId == key.SourceLineId &&
+            m.WarehouseId == key.WarehouseId && m.ProductId == key.ProductId &&
+            !history.Any(reversal => reversal.ReversedMovementId == m.Id));
+        var operationId = Guid.NewGuid();
+        var entry = prior is null
+            ? new StockMovement(key.WarehouseId, key.ProductId, change.Delta,
+                InventoryMovementType.GoodsIssue, operationId, now, documentId, key.SourceLineId)
+            : change.Delta == -prior.QuantityDelta
+                ? prior.CreateReversal(operationId, now, "اصلاح اثر سند خروج کالا")
+                : prior.CreateCorrection(change.Delta, operationId, now, "اصلاح اثر سند خروج کالا");
+        await movements.AddAsync(entry, cancellationToken);
+        history.Add(entry);
+    }
+    foreach (var (balance, delta) in pending) balance.ApplyDelta(delta);
+    return Result.Success();
+}
+
     public async Task<Result> RegisterOpeningBalancesAsync(Guid warehouseId,
         IReadOnlyCollection<OpeningStockItem> items, CancellationToken cancellationToken)
     {

@@ -7,5 +7,6 @@ public enum InventoryMovementType
     DepartmentDelivery = 3,
     DepartmentReceipt = 4,
     OpeningBalance = 5,
-    Adjustment = 6
+    Adjustment = 6,
+    WarehouseTransfer=7,
 }
