@@ -1,4 +1,3 @@
-
 using MediatR;
 using Warehouse.Application.Common.Interfaces.Repositories;
 using Warehouse.Application.Common.Models;
@@ -81,7 +80,9 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
         var importedReceipts = 0;
         var importedItems = 0;
 
-        var invoicesByNumberAndSupplier = new Dictionary<string, Invoice>(StringComparer.Ordinal);
+        // کش فاکتورها — کلید سه‌گانه (شماره فاکتور، طرف حساب، تاریخ ورود)
+        // توسط ReceiptInvoiceResolver ساخته می‌شود و بین همه ردیف‌ها و گروه‌ها مشترک است.
+        var invoicesByKey = new Dictionary<string, Invoice>(StringComparer.Ordinal);
 
         await unitOfWork.BeginSerializableTransaction(token);
 
@@ -103,18 +104,26 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
                     "شماره صفحه را در فهرست ورودی کالا پیدا کنید و کالا را به همان سند اضافه کنید.");
             }
 
-            // هر ردیف یک سند مستقل
-            foreach (var row in validation.Rows)
+            // ردیف‌های هر شماره صفحه در یک سند واحد ادغام می‌شوند.
+            // ترتیب گروه‌ها بر اساس اولین ظهور در فایل حفظ می‌شود.
+            var pageGroups = validation.Rows
+                .GroupBy(row => row.Source.PageNumber.Trim(), StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            foreach (var group in pageGroups)
             {
                 token.ThrowIfCancellationRequested();
 
-                // یافتن یا ایجاد شخص تحویل‌دهنده
+                var groupRows = group.ToArray();
+                var firstRow = groupRows[0];
+
+                // یافتن یا ایجاد شخص تحویل‌دهنده (بر اساس اولین ردیف گروه)
                 if (!peopleByName.TryGetValue(
-                        row.DelivererKey,
+                        firstRow.DelivererKey,
                         out var person))
                 {
                     person = new Person(
-                        row.Source.Deliverer,
+                        firstRow.Source.Deliverer,
                         string.Empty);
 
                     await unitOfWork
@@ -122,71 +131,98 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
                         .AddAsync(person, token);
 
                     peopleByName.Add(
-                        row.DelivererKey,
+                        firstRow.DelivererKey,
                         person);
 
                     newPeople++;
                 }
 
-                // شماره درخواست اختیاری
+                // شماره درخواست اختیاری (از اولین ردیف گروه)
                 var requestNumber =
-                    row.Source.RequestNumber?.Trim();
+                    firstRow.Source.RequestNumber?.Trim();
 
                 if (string.IsNullOrWhiteSpace(requestNumber))
                 {
                     requestNumber = null;
                 }
 
-                // ایجاد سند مستقل برای همین ردیف
+                // ایجاد یک سند برای کل گروه (شماره صفحه یکسان)
                 var receipt = new GoodsReceipt(
-                    row.Source.Date!.Value,
+                    firstRow.Source.Date!.Value,
                     requestNumber,
                     person.Id,
-                    row.Source.PageNumber
+                    group.Key
                 );
 
-                Invoice? invoice = null;
-                if (row.InvoiceStatus == Domain.Enums.InvoiceStatus.HasInvoice)
+                // همه ردیف‌های گروه به همین سند اضافه می‌شوند
+                foreach (var row in groupRows)
                 {
-                    var invoiceNumber = Invoice.NormalizeNumber(row.Source.InvoiceNumber);
-                    var receiptDate = Invoice.GetReceiptDate(row.Source.Date!.Value);
-                    var resolved = await Invoices.ReceiptInvoiceResolver.ResolveAsync(unitOfWork,
-                        invoiceNumber, row.SupplierId, receiptDate, invoicesByNumberAndSupplier, token);
-                    if (resolved.Error is not null)
+                    token.ThrowIfCancellationRequested();
+
+                    Invoice? invoice = null;
+                    if (row.InvoiceStatus == Domain.Enums.InvoiceStatus.HasInvoice)
                     {
-                        await unitOfWork.RollBackTransaction(token);
-                        return Result<GoodsReceiptImportSummary>.Error($"فاکتور «{invoiceNumber}»: {resolved.Error}");
+                        var invoiceNumber = Invoice.NormalizeNumber(row.Source.InvoiceNumber);
+                        var receiptDate = Invoice.GetReceiptDate(row.Source.Date!.Value);
+
+                        // ReceiptInvoiceResolver خودش کلید سه‌گانه
+                        // (شماره فاکتور، طرف حساب، تاریخ ورود) را می‌سازد و کش می‌کند.
+                        // ردیف‌های با این سه مقدار یکسان، همان Invoice را برمی‌گردانند.
+                        // طرف حساب این ردیف روی خود Invoice می‌نشیند (نه روی آیتم).
+                        var resolved = await Invoices.ReceiptInvoiceResolver.ResolveAsync(
+                            unitOfWork,
+                            invoiceNumber,
+                            row.SupplierId,
+                            receiptDate,
+                            invoicesByKey,
+                            token);
+
+                        if (resolved.Error is not null)
+                        {
+                            await unitOfWork.RollBackTransaction(token);
+                            return Result<GoodsReceiptImportSummary>.Error(
+                                $"ردیف {row.Source.Number} - فاکتور «{invoiceNumber}»: {resolved.Error}");
+                        }
+
+                        invoice = resolved.Invoice!;
+
+                        if (invoice.IsLocked)
+                        {
+                            await unitOfWork.RollBackTransaction(token);
+                            return Result<GoodsReceiptImportSummary>.Error(
+                                $"ردیف {row.Source.Number} - فاکتور «{invoice.InvoiceNumber}»: {Invoice.LockedMessage}");
+                        }
                     }
-                    invoice = resolved.Invoice!;
-                    if (invoice.IsLocked)
+
+                    receipt.AddItem(
+                        row.ProductId,
+                        row.WarehouseId,
+                        row.InvoiceStatus,
+                        invoice,
+                        request.CanManageReceipt ? row.Source.ReceiptNumber : null,
+                        row.Source.Quantity!.Value,
+                        null,
+                        row.Source.Description,
+                        0
+                    );
+
+                    // طرف حساب ردیف بدون فاکتور فقط روی آیتم رسید ثبت می‌شود،
+                    // نه روی جدول Invoice.
+                    if (row.InvoiceStatus != Domain.Enums.InvoiceStatus.HasInvoice && row.SupplierId.HasValue)
                     {
-                        await unitOfWork.RollBackTransaction(token);
-                        return Result<GoodsReceiptImportSummary>.Error($"فاکتور «{invoice.InvoiceNumber}»: {Invoice.LockedMessage}");
+                        var supplier = await unitOfWork.Repository<Supplier>()
+                            .GetByIdAsync(row.SupplierId.Value, token);
+
+                        receipt.Items.Last().SetSupplier(supplier);
                     }
                 }
-
-                // فقط یک آیتم برای هر سند
-                receipt.AddItem(
-                    row.ProductId,
-                    row.WarehouseId,
-                    row.InvoiceStatus,
-                    invoice,
-                    request.CanManageReceipt ? row.Source.ReceiptNumber : null,
-                    row.Source.Quantity!.Value,
-                    null,
-                    row.Source.Description,
-                    0
-                );
-                if (row.InvoiceStatus != Domain.Enums.InvoiceStatus.HasInvoice && row.SupplierId.HasValue)
-                    receipt.Items.Last().SetSupplier(await unitOfWork.Repository<Supplier>()
-                        .GetByIdAsync(row.SupplierId.Value, token));
 
                 await unitOfWork
                     .Repository<GoodsReceipt>()
                     .AddAsync(receipt, token);
 
                 importedReceipts++;
-                importedItems++;
+                importedItems += groupRows.Length;
             }
 
             await unitOfWork.SaveAsync(token);
@@ -209,5 +245,4 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
                 CreatedDelivererCount = newPeople
             });
     }
-
 }
