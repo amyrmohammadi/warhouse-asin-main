@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Warehouse.Application.Common.Interfaces;
@@ -29,7 +30,11 @@ public static class DependencyInjection
                 ?? throw new InvalidOperationException(
                     "Connection string 'DefaultConnection' is not configured.");
 
-            options.UseSqlServer(connectionString);
+            options.UseSqlServer(connectionString, sql => sql
+                // Document projections load more than one collection navigation (e.g. issue items
+                // plus their linked receipt items); split queries avoid the cartesian explosion and
+                // the MultipleCollectionIncludeWarning.
+                .UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery));
         });
 
         services
@@ -107,9 +112,18 @@ public static class DependencyInjection
         services.AddOptions<LibreOfficeOptions>()
             .BindConfiguration(LibreOfficeOptions.SectionName)
             .ValidateDataAnnotations()
-            .Validate(options => Path.IsPathFullyQualified(options.ExecutablePath) &&
-                                 Path.IsPathFullyQualified(options.TempRootPath),
-                "LibreOffice executable and temporary root must be absolute paths.")
+            // A relative temporary root is resolved against the content root, so in development the
+            // job directories are created beside the project files instead of a user's %TEMP%.
+            // The host environment is optional here: design-time or test containers may not register it.
+            .Configure<IServiceProvider>((options, provider) =>
+            {
+                var environment = provider.GetService<IHostEnvironment>();
+                options.TempRootPath = options.ResolveTempRootPath(environment?.ContentRootPath);
+            })
+            .Validate(options => Path.IsPathFullyQualified(options.ExecutablePath),
+                "LibreOffice executable must be an absolute path.")
+            .Validate(options => Path.IsPathFullyQualified(options.TempRootPath),
+                "LibreOffice temporary root must resolve to an absolute path.")
             .ValidateOnStart();
         services.AddSingleton<LibreOfficeExcelToPdfService>();
         services.AddSingleton<IExcelToPdfService>(provider => provider.GetRequiredService<LibreOfficeExcelToPdfService>());

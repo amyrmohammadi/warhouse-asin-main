@@ -1,4 +1,3 @@
-using FluentValidation;
 using MediatR;
 using Warehouse.Application.Common.Interfaces.Repositories;
 using Warehouse.Application.Common.Models;
@@ -8,7 +7,8 @@ using Warehouse.Domain.Entities;
 
 namespace Warehouse.Application.Features.Inventory.DepartmentReceipts.Queries.GetDepartmentReceipts;
 
-public sealed record GetDepartmentReceiptsQuery : DataTableParameters, IRequest<Result<DepartmentDocumentList<DepartmentReceiptSummary>>>
+public sealed record GetDepartmentReceiptsQuery :
+    DataTableParameters, IRequest<Result<DepartmentDocumentList<DepartmentReceiptSummary>>>
 {
     public Guid? WarehouseId { get; init; }
     public Guid? DepartmentId { get; init; }
@@ -17,25 +17,11 @@ public sealed record GetDepartmentReceiptsQuery : DataTableParameters, IRequest<
     public DateTimeOffset? DateTo { get; init; }
 }
 
-internal sealed class GetDepartmentReceiptsValidator : AbstractValidator<GetDepartmentReceiptsQuery>
-{
-    public GetDepartmentReceiptsValidator()
-    {
-        RuleFor(query => query.PageNumber).InclusiveBetween(1, 1000000);
-        RuleFor(query => query.PageSize).InclusiveBetween(1, 100);
-        RuleFor(query => query.Search).MaximumLength(256);
-        RuleFor(query => query.WarehouseId).Must(id => id is null || id != Guid.Empty);
-        RuleFor(query => query.DepartmentId).Must(id => id is null || id != Guid.Empty);
-        RuleFor(query => query.DelivererPersonId).Must(id => id is null || id != Guid.Empty);
-        RuleFor(query => query).Must(query => !query.DateFrom.HasValue || !query.DateTo.HasValue || query.DateFrom <= query.DateTo)
-            .WithMessage("ابتدای بازه تاریخ نباید بعد از انتهای آن باشد.");
-    }
-}
-
 internal sealed class GetDepartmentReceiptsHandler(IUnitOfWork<Guid> unitOfWork)
     : IRequestHandler<GetDepartmentReceiptsQuery, Result<DepartmentDocumentList<DepartmentReceiptSummary>>>
 {
-    public async Task<Result<DepartmentDocumentList<DepartmentReceiptSummary>>> Handle(GetDepartmentReceiptsQuery request, CancellationToken token)
+    public async Task<Result<DepartmentDocumentList<DepartmentReceiptSummary>>>
+        Handle(GetDepartmentReceiptsQuery request, CancellationToken token)
     {
         var repository = unitOfWork.Repository<DepartmentReceipt>();
         var query = repository.Entities;

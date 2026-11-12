@@ -1,4 +1,5 @@
 using Warehouse.Domain.Common;
+using Warehouse.Domain.Enums;
 
 namespace Warehouse.Domain.Entities;
 
@@ -24,6 +25,9 @@ public sealed class DepartmentReceipt : ConcurrencyEntity<Guid>
     public Guid? DelivererPersonId { get; private set; }
     public Person? DelivererPerson { get; private set; }
     public string? Description { get; private set; }
+    
+    
+  
     public IReadOnlyCollection<DepartmentReceiptItem> Items => _items.AsReadOnly();
 
     public void Update(string documentNumber, DateTimeOffset date, Guid warehouseId,
@@ -42,17 +46,17 @@ public sealed class DepartmentReceipt : ConcurrencyEntity<Guid>
         Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
     }
 
-    public DepartmentReceiptItem AddItem(Guid productId, decimal quantity,
+    public DepartmentReceiptItem AddItem(Guid productId, decimal quantity,GoodsIssueExitReason reason,
         string? assetNumber = null, string? description = null)
     {
-        var item = new DepartmentReceiptItem(this, productId, quantity, assetNumber, description);
+        var item = new DepartmentReceiptItem(this, productId, quantity,reason, assetNumber, description);
         _items.Add(item);
         return item;
     }
 
-    public void UpdateItem(Guid itemId, Guid productId, decimal quantity,
+    public void UpdateItem(Guid itemId, Guid productId, decimal quantity,GoodsIssueExitReason reason,
         string? assetNumber = null, string? description = null) =>
-        FindItem(itemId).Update(productId, quantity, assetNumber, description);
+        FindItem(itemId).Update(productId, quantity, reason,assetNumber, description);
 
     public void RemoveItem(Guid itemId) => _items.Remove(FindItem(itemId));
 

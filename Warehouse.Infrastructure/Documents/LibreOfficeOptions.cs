@@ -15,8 +15,21 @@ public sealed class LibreOfficeOptions
     [Range(1, 16)]
     public int MaxConcurrentConversions { get; set; } = 2;
 
-    // A dedicated directory, writable only by the conversion identity and administrators.
-    public string TempRootPath { get; set; } = Path.Combine(Path.GetTempPath(), "Warehouse", "ExcelToPdf");
+    /// <summary>
+    /// Root of the per-conversion job directories. The default lives beside the application files
+    /// (App_Data) instead of the launching account's %TEMP%, because a hosted account often cannot
+    /// write another user's temporary directory. A relative value is resolved against the content
+    /// root (the folder holding appsettings.json), falling back to the application base directory.
+    /// </summary>
+    public string TempRootPath { get; set; } = DefaultTempRootPath;
+
+    public static string DefaultTempRootPath => Path.Combine("App_Data", "ExcelToPdf");
+
+    /// <summary>Absolute path of <see cref="TempRootPath"/>; a relative value is rooted in the application directory.</summary>
+    public string ResolveTempRootPath(string? baseDirectory = null) =>
+        Path.IsPathFullyQualified(TempRootPath)
+            ? TempRootPath
+            : Path.GetFullPath(Path.Combine(baseDirectory ?? AppContext.BaseDirectory, TempRootPath));
 
     [Range(1, 512)]
     public int MaxInputSizeMegabytes { get; set; } = 50;

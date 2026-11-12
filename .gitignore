@@ -89,6 +89,10 @@ StyleCopReport.xml
 *.tlh
 *.tmp
 *.tmp_proj
+# local scratch space (e.g. a repo-local LibreOffice conversion TempRootPath)
+.tmp/
+# Excel-to-PDF conversion workspace created beside the application
+App_Data/
 *_wpftmp.csproj
 *.log
 *.vspscc

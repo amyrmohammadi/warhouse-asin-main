@@ -12,33 +12,96 @@ export const departmentDocumentConfig = {
     description: 'ثبت اسناد برگشت کالا از واحدها به انبار' },
 } as const
 export interface DepartmentItem {
-  id: string; productId: string; productTitle: string; productCode: string; unitOfMeasureTitle: string
-  quantity: number; assetNumber: string | null; description: string | null
+  id: string;
+  productId: string;
+  productTitle: string;
+  productCode: string;
+  unitOfMeasureTitle: string
+  quantity: number;
+  reason:GoodsIssueExitReason;
+  assetNumber: string | null;
+  description: string | null
 }
 export interface DepartmentDocument {
-  id: string; concurrencyStamp: string; documentNumber: string; date: string
-  warehouseId: string; warehouseTitle: string; departmentId: string; departmentTitle: string
-  personId: string | null; personFullName: string | null; description: string | null; items: DepartmentItem[]
+  id: string;
+  concurrencyStamp: string;
+  documentNumber: string;
+  date: string
+  warehouseId: string;
+  warehouseTitle: string;
+  departmentId: string;
+  departmentTitle: string
+  personId: string | null;
+  personFullName: string | null;
+  description: string | null;
+  items: DepartmentItem[]
 }
 export interface DepartmentItemRow extends DepartmentItem {
-  documentId: string; concurrencyStamp: string; documentNumber: string; date: string
-  warehouseId: string; warehouseTitle: string; departmentId: string; departmentTitle: string
-  personId: string | null; personFullName: string | null; documentDescription: string | null
+  documentId: string;
+  concurrencyStamp: string;
+  documentNumber: string;
+  date: string
+  warehouseId: string;
+  warehouseTitle: string;
+  departmentId: string;
+  departmentTitle: string
+  personId: string | null;
+  personFullName: string | null;
+  documentDescription: string | null
 }
-export interface DepartmentList<T> { items: T[]; totalCount: number; filteredCount: number; pageNumber: number; pageSize: number }
+export interface DepartmentList<T>
+{
+  items: T[];
+  totalCount: number;
+  filteredCount: number;
+  pageNumber: number;
+  pageSize: number
+}
 export interface DepartmentOptions {
-  warehouses: Array<{ id: string; title: string }>; departments: Array<{ id: string; title: string }>
-  people: Array<{ id: string; fullName: string; phoneNumber: string }>
+  warehouses: Array<{ id: string; title: string }>;
+  departments: Array<{ id: string; title: string }>
+  people: Array<{ id: string;
+    fullName: string;
+    phoneNumber: string }>;
+  reasons: Array<{ value: GoodsIssueExitReason; label: string }>
 }
-export interface DepartmentMetrics { todayDocumentCount: number; todayItemCount: number; createdDocumentCount: number; createdItemCount: number }
+export interface DepartmentMetrics
+{
+  todayDocumentCount: number;
+  todayItemCount: number;
+  createdDocumentCount: number;
+  createdItemCount: number
+}
 export interface SaveDepartmentDocument {
-  documentNumber: string; date: string; warehouseId: string; departmentId: string; personId: string | null
-  description: string | null; concurrencyStamp: string | null
-  items: Array<{ id: string | null; productId: string; quantity: number; assetNumber: string | null; description: string | null }>
+  documentNumber: string;
+  date: string;
+  warehouseId: string;
+  departmentId: string;
+  personId: string | null
+  description: string | null;
+  concurrencyStamp: string | null
+  items: Array<
+    {
+      id: string | null;
+      productId: string;
+    quantity: number;
+    reason:GoodsIssueExitReason |null;
+    assetNumber: string | null;
+    description: string | null }>
 }
 export interface DepartmentListParameters {
-  pageNumber?: number; pageSize?: number; search?: string; sortBy?: string; sortDescending?: boolean
-  warehouseId?: string; departmentId?: string; personId?: string; dateFrom?: string; dateTo?: string; signal?: AbortSignal
+  pageNumber?: number;
+  pageSize?: number;
+  search?: string;
+  sortBy?: string;
+  sortDescending?: boolean
+  warehouseId?: string;
+  departmentId?: string;
+  personId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  signal?: AbortSignal;
+  reason?:GoodsIssueExitReason;
 }
 export class DepartmentDocumentsApiError extends Error {
   constructor(message: string, public readonly status: number, public readonly fieldErrors: Record<string, string[]> = {}) { super(message) }
@@ -81,6 +144,9 @@ export async function getDepartmentDocuments(kind: DepartmentDocumentKind, mode:
 export function getDepartmentOptions(kind: DepartmentDocumentKind, signal?: AbortSignal) {
   return request<DepartmentOptions>(`${departmentDocumentConfig[kind].basePath}/options`, { signal })
 }
+export function getNextDepartmentDocumentNumber(kind: DepartmentDocumentKind, signal?: AbortSignal): Promise<string> {
+  return request<string>(`${departmentDocumentConfig[kind].basePath}/next-number`, { signal, cache: 'no-store' })
+}
 export function getDepartmentMetrics(kind: DepartmentDocumentKind, signal?: AbortSignal) {
   return request<DepartmentMetrics>(`${departmentDocumentConfig[kind].basePath}/metrics`, { signal })
 }
@@ -95,3 +161,51 @@ export function deleteDepartmentDocument(kind: DepartmentDocumentKind, id: strin
   return request<null>(`${departmentDocumentConfig[kind].basePath}/${encodeURIComponent(id)}?concurrencyStamp=${encodeURIComponent(concurrencyStamp)}`,
     { method: 'DELETE', signal })
 }
+
+
+export enum GoodsIssueExitReason {
+  Sample = 1,
+  Purchase = 2,
+  Sale = 3,
+  Services = 4,
+  Consignment = 5,
+  Repair = 6,
+  Other = 7,
+  Charge = 8,
+  NotApproved = 9,
+}
+
+export const goodsIssueExitReasonLabels: Record<GoodsIssueExitReason, string> = {
+  [GoodsIssueExitReason.Sample]: 'نمونه',
+  [GoodsIssueExitReason.Purchase]: 'خرید',
+  [GoodsIssueExitReason.Sale]: 'فروش',
+  [GoodsIssueExitReason.Services]: 'خدمات',
+  [GoodsIssueExitReason.Consignment]: 'امانی',
+  [GoodsIssueExitReason.Repair]: 'تعمیر',
+  [GoodsIssueExitReason.Other]: 'سایر',
+  [GoodsIssueExitReason.Charge]: 'شارژ',
+  [GoodsIssueExitReason.NotApproved]: 'تأیید نشده',
+}
+
+export const goodsIssueExitReasonLabels2: Record<string, string> = {
+  Sample: 'نمونه',
+  Purchase: 'خرید',
+  Sale: 'فروش',
+  Services: 'خدمات',
+  Consignment: 'امانی',
+  Repair: 'تعمیر',
+  Other: 'سایر',
+  Charge: 'شارژ',
+  NotApproved: 'تأیید نشده',
+}
+
+export function getExitReasonLabel(value: GoodsIssueExitReason | null | undefined): string {
+  if (value == null) return ''
+  return goodsIssueExitReasonLabels[value] ?? ''
+}
+
+export function getExitReasonLabel2(value: string | null | undefined): string {
+  if (value == null) return ''
+  return goodsIssueExitReasonLabels2[value] ?? ''
+}
+

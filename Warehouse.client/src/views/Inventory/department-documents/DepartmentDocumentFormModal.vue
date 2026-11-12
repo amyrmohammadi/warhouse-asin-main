@@ -14,7 +14,7 @@ import '@/styles/goods-receipt-modal.css'
 const props = defineProps<{ kind: DepartmentDocumentKind; options: DepartmentOptions }>()
 const emit = defineEmits<{ saved: [] }>()
 const confirmDialog = ref<{ ask: (options: DocumentConfirmOptions) => Promise<boolean> } | null>(null)
-const { settings, form, errors, open, editingId, saving, loading, formError, canUpdate, canDelete, canSave, disabled,
+const { settings, form, errors, open, editingId, saving, loading, loadingNumber, formError, canUpdate, canDelete, canSave, disabled,
   rows, mode, setMode, addRow, removeRow, hasContent, openCreate, openEdit, selectProduct, clearProduct, save, remove, removeDocument,
 } = useDepartmentDocumentForm(props.kind, { confirm: options => confirmDialog.value?.ask(options) ?? Promise.resolve(false), onSaved: () => emit('saved') })
 const formId = `department-${props.kind}-form`
@@ -36,9 +36,9 @@ defineExpose({ openCreate, openEdit, removeDocument, loading })
           <small v-if="errors.get('date')" class="invalid-feedback d-block">{{ errors.get('date') }}</small>
         </div>
         <div class="col-md-3 form-group">
-          <label :for="`${formId}-number`">شماره سند <span class="text-danger">*</span></label>
-          <input :id="`${formId}-number`" v-model="form.documentNumber" class="form-control" maxlength="100" :disabled="disabled"
-                 :class="{ 'is-invalid': errors.get('documentNumber') }" @input="errors.clear('documentNumber')" />
+          <label :for="`${formId}-number`">شماره سند (خودکار)</label>
+          <input :id="`${formId}-number`" v-model="form.documentNumber" class="form-control" dir="ltr" readonly
+                 :placeholder="loadingNumber ? 'در حال دریافت…' : '—'" />
           <small v-if="errors.get('documentNumber')" class="invalid-feedback d-block">{{ errors.get('documentNumber') }}</small>
         </div>
         <div class="col-md-3 form-group">

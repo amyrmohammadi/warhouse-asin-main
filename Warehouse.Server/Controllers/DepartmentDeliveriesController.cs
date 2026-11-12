@@ -10,6 +10,7 @@ using Warehouse.Application.Features.Inventory.DepartmentDeliveries.Commands.Sav
 using Warehouse.Application.Features.Inventory.DepartmentDeliveries.Commands.DeleteDepartmentDelivery;
 using Warehouse.Application.Features.Inventory.DepartmentDeliveries.Queries.GetDepartmentDeliveryById;
 using Warehouse.Application.Features.Inventory.DepartmentDeliveries.Queries.GetDepartmentDeliveries;
+using Warehouse.Application.Features.Inventory.DepartmentDeliveries.Queries.GetNextDepartmentDeliveryNumber;
 using Warehouse.Server.Contracts.Inventory;
 
 namespace Warehouse.Server.Controllers;
@@ -37,6 +38,11 @@ public sealed class DepartmentDeliveriesController(ISender sender) : ControllerB
     [Authorize(Policy = PermissionPolicyNames.Inventory.DepartmentDeliveriesRead)]
     public async Task<IActionResult> GetOptions(CancellationToken token) =>
         Ok(await sender.Send(new GetDepartmentDocumentOptionsQuery(), token));
+
+    [HttpGet("next-number")]
+    [Authorize(Policy = PermissionPolicyNames.Inventory.DepartmentDeliveriesCreate)]
+    public async Task<IActionResult> GetNextNumber(CancellationToken token) =>
+        Ok(await sender.Send(new GetNextDepartmentDeliveryNumberQuery(), token));
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = PermissionPolicyNames.Inventory.DepartmentDeliveriesRead)]

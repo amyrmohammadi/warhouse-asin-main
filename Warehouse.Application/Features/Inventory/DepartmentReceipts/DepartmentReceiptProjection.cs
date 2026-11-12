@@ -28,7 +28,8 @@ internal static class DepartmentReceiptProjection
                 UnitOfMeasureTitle = item.Product == null ? string.Empty : item.Product.UnitOfMeasure.Title,
                 Quantity = item.Quantity,
                 AssetNumber = item.AssetNumber,
-                Description = item.Description
+                Description = item.Description,
+                Reason =  item.Reason,
             }).ToArray()
         });
 }

@@ -1,4 +1,6 @@
 <script setup lang="ts">
-import DepartmentDocumentsView from './DepartmentDocumentsView.vue'
+import DepartmentReceiptViewCom
+  from "./DepartmentReceiptViewCom.vue";
 </script>
-<template><DepartmentDocumentsView kind="receipts" /></template>
+<template>
+  <DepartmentReceiptViewCom kind="receipts" /></template>

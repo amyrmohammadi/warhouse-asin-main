@@ -41,6 +41,27 @@ public sealed class GoodsIssuePdfServiceTests
     }
 
     [Fact]
+    public async Task Generate_EmptyRowsCarryNoNumbersAndNoItemlessPageIsCreated()
+    {
+        var converter = new RecordingConverter();
+        await new GoodsIssuePdfService(converter).GenerateAsync(Issue([Item(1)]));
+        using var zip = new ZipArchive(new MemoryStream(converter.Workbook!));
+        var workbook = Read(zip, "xl/workbook.xml");
+        Assert.Single(workbook.Root!.Element(Main + "sheets")!.Elements());
+        var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+        Assert.Equal("۱", Text(sheet, "A9"));
+        // ردیف‌های خالی نه شماره دارند و نه مقدار عددی نمونهٔ قالب را نگه می‌دارند.
+        foreach (var rowNumber in Enumerable.Range(10, TemplateRowsPerPage - 1))
+        {
+            var cell = sheet.Descendants(Main + "c")
+                .Single(element => (string?)element.Attribute("r") == "A" + rowNumber);
+            Assert.Equal("", string.Concat(cell.Descendants(Main + "t").Select(text => text.Value)));
+            Assert.Null(cell.Element(Main + "v"));
+        }
+        await ExcelInputValidator.ValidateAsync(converter.Workbook!, new LibreOfficeOptions(), default);
+    }
+
+    [Fact]
     public async Task Generate_ClonesCompleteFormsAtTemplateCapacity_AndRetainsLogoAndPrinterSettings()
     {
         var issue = Issue(Enumerable.Range(1, TemplateRowsPerPage + 1).Select(Item).ToArray());

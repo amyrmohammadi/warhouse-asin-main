@@ -26,7 +26,8 @@ public sealed class GoodsIssue : ConcurrencyEntity<Guid>
     public Guid? WarehouseId { get; private set; }
     
 
-    public void Update(string issueNumber, DateTimeOffset issuedAtUtc, string? description, Guid issuerId)
+    public void Update(string issueNumber, DateTimeOffset issuedAtUtc,
+        string? description, Guid issuerId)
     {
         IssueNumber = issueNumber.Trim();
         IssuedAtUtc = issuedAtUtc.ToUniversalTime();

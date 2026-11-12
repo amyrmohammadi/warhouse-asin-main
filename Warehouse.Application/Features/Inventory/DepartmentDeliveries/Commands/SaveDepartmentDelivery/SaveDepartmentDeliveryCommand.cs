@@ -19,7 +19,8 @@ internal sealed class SaveDepartmentDeliveryValidator : AbstractValidator<SaveDe
     public SaveDepartmentDeliveryValidator()
     {
         RuleFor(command => command.Id).Must(id => id is null || id != Guid.Empty).WithMessage("شناسه سند معتبر نیست.");
-        RuleFor(command => command.DocumentNumber).NotEmpty().WithMessage("شماره سند الزامی است.").MaximumLength(100);
+        RuleFor(command => command.DocumentNumber).MaximumLength(100)
+            .NotEmpty().When(command => command.Id.HasValue).WithMessage("شماره سند الزامی است.");
         RuleFor(command => command.Date).NotEmpty().WithMessage("تاریخ سند الزامی است.");
         RuleFor(command => command.WarehouseId).NotEmpty().WithMessage("انبار را انتخاب کنید.");
         RuleFor(command => command.DepartmentId).NotEmpty().WithMessage("واحد را انتخاب کنید.");
@@ -58,6 +59,12 @@ internal sealed class SaveDepartmentDeliveryHandler(IUnitOfWork<Guid> unitOfWork
                     return Result<DepartmentDeliverySummary>.Error(ConcurrencyMessages.Conflict);
             }
             var number = request.DocumentNumber.Trim();
+            if (!request.Id.HasValue && number.Length == 0)
+            {
+                // شمارهٔ سند برای ثبت جدید به‌صورت خودکار تولید می‌شود، نه از ورودی کاربر.
+                var existing = await documents.ToListAsync(documents.Entities.Select(value => value.DocumentNumber), token);
+                number = NextDepartmentDocumentNumber.Compute(existing);
+            }
             if (await documents.CountAsync(documents.Entities.Where(value => value.DocumentNumber == number && value.Id != request.Id), token) > 0)
                 return Result<DepartmentDeliverySummary>.Error("شماره سند تحویل به واحد قبلاً ثبت شده است.");
             var references = await DepartmentDocumentReferences.ValidateAsync(unitOfWork, request.WarehouseId,

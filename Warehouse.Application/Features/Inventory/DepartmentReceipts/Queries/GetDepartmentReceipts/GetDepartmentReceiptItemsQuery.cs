@@ -1,4 +1,3 @@
-using FluentValidation;
 using MediatR;
 using Warehouse.Application.Common.Interfaces.Repositories;
 using Warehouse.Application.Common.Models;
@@ -15,21 +14,6 @@ public sealed record GetDepartmentReceiptItemsQuery : DataTableParameters, IRequ
     public Guid? DelivererPersonId { get; init; }
     public DateTimeOffset? DateFrom { get; init; }
     public DateTimeOffset? DateTo { get; init; }
-}
-
-internal sealed class GetDepartmentReceiptItemsValidator : AbstractValidator<GetDepartmentReceiptItemsQuery>
-{
-    public GetDepartmentReceiptItemsValidator()
-    {
-        RuleFor(query => query.PageNumber).InclusiveBetween(1, 1000000);
-        RuleFor(query => query.PageSize).InclusiveBetween(1, 100);
-        RuleFor(query => query.Search).MaximumLength(256);
-        RuleFor(query => query.WarehouseId).Must(id => id is null || id != Guid.Empty);
-        RuleFor(query => query.DepartmentId).Must(id => id is null || id != Guid.Empty);
-        RuleFor(query => query.DelivererPersonId).Must(id => id is null || id != Guid.Empty);
-        RuleFor(query => query).Must(query => !query.DateFrom.HasValue || !query.DateTo.HasValue || query.DateFrom <= query.DateTo)
-            .WithMessage("ابتدای بازه تاریخ نباید بعد از انتهای آن باشد.");
-    }
 }
 
 internal sealed class GetDepartmentReceiptItemsHandler(IUnitOfWork<Guid> unitOfWork)
@@ -73,7 +57,7 @@ internal sealed class GetDepartmentReceiptItemsHandler(IUnitOfWork<Guid> unitOfW
                 item.DepartmentReceipt.DepartmentId, item.DepartmentReceipt.Department.Title, item.DepartmentReceipt.DelivererPersonId,
                 item.DepartmentReceipt.DelivererPerson == null ? null : item.DepartmentReceipt.DelivererPerson.FullName,
                 item.ProductId, item.Product.Title, item.Product.Code, item.Product.UnitOfMeasure.Title,
-                item.Quantity, item.AssetNumber, item.Description, item.DepartmentReceipt.Description)), token);
+                item.Quantity, item.AssetNumber, item.Description, item.DepartmentReceipt.Description,item.Reason)), token);
         return Result<DepartmentDocumentList<DepartmentDocumentItemRow>>.Success(new(rows, total, filtered, request.PageNumber, request.PageSize));
     }
 }

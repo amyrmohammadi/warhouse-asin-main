@@ -1,18 +1,30 @@
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useEntryRows } from '@/composables/useEntryRows'
 import { useFieldErrors } from '@/composables/useFieldErrors'
 import { usePermissions } from '@/composables/usePermissions'
 import { isAbortError, useRequestChannel } from '@/composables/useRequestChannel'
 import { useUnauthorizedRedirect } from '@/composables/useUnauthorizedRedirect'
-import { departmentDocumentConfig, getDepartmentDocument, saveDepartmentDocument, deleteDepartmentDocument,
-  DepartmentDocumentsApiError, type DepartmentDocumentKind, type DepartmentDocument, type SaveDepartmentDocument } from '@/services/departmentDocuments'
+import {
+  departmentDocumentConfig,
+  getDepartmentDocument,
+  getNextDepartmentDocumentNumber,
+  saveDepartmentDocument,
+  deleteDepartmentDocument,
+  DepartmentDocumentsApiError,
+  type DepartmentDocumentKind,
+  type DepartmentDocument,
+  type SaveDepartmentDocument,
+  GoodsIssueExitReason
+} from '@/services/departmentDocuments'
 import type { Product } from '@/services/products'
 import { toast } from '@/services/toast'
 import { localDateTimeToIso, nowLocalDateTime, toLocalDateTime } from '@/utils/dateTime'
 import { focusEntryField } from '@/utils/entryFocus'
 
+
 export interface DepartmentFormRow {
   key: number; id: string | null; productId: string | null; productTitle: string; productCode: string
+  reason: GoodsIssueExitReason | null;
   unitOfMeasureTitle: string; quantity: number | string; assetNumber: string; description: string
 }
 export interface DocumentConfirmOptions { title: string; text?: string; icon?: 'warning'; confirmButtonText?: string; cancelButtonText?: string }
@@ -24,30 +36,51 @@ export function useDepartmentDocumentForm(kind: DepartmentDocumentKind, deps: {
   const canCreate = has(`${settings.prefix}Create`), canUpdate = has(`${settings.prefix}Update`), canDelete = has(`${settings.prefix}Delete`)
   const { handleUnauthorized } = useUnauthorizedRedirect(settings.route)
   const channel = useRequestChannel()
+  const numberChannel = useRequestChannel()
+  const loadingNumber = ref(false)
   const open = ref(false), editingId = ref<string | null>(null), stamp = ref<string | null>(null)
+  watch(open, value => { if (!value) { numberChannel.abort(); loadingNumber.value = false } })
   const saving = ref(false), loading = ref(false), formError = ref('')
   const errors = useFieldErrors()
   const form = reactive({ documentNumber: '', date: '', warehouseId: '', departmentId: '', personId: '', personText: '', description: '' })
   const hasContent = (row: DepartmentFormRow) => Boolean(row.productId || row.productTitle.trim() || row.productCode.trim() || row.quantity !== '' || row.assetNumber.trim() || row.description.trim())
   const entry = useEntryRows<DepartmentFormRow>({ minimumRows: 8, hasContent, create: key => ({
-    key, id: null, productId: null, productTitle: '', productCode: '', unitOfMeasureTitle: '', quantity: '', assetNumber: '', description: '',
+    key, id: null, productId: null, productTitle: '', productCode: '', unitOfMeasureTitle: '', quantity: '',reason:null, assetNumber: '', description: '',
   }) })
   const canSave = computed(() => editingId.value ? canUpdate : canCreate)
   const disabled = computed(() => saving.value || !canSave.value)
   function reset(): void {
+    numberChannel.abort(); loadingNumber.value = false
     errors.clearAll(); formError.value = ''; editingId.value = null; stamp.value = null
     Object.assign(form, { documentNumber: '', date: nowLocalDateTime(), warehouseId: '', departmentId: '', personId: '', personText: '', description: '' })
     entry.reset()
   }
-  function openCreate(): void { if (!canCreate || saving.value || loading.value) return; reset(); open.value = true }
-  async function openEdit(id: string): Promise<void> {
+  function openCreate(): void {
+    if (!canCreate || saving.value || loading.value) return
+    reset(); open.value = true
+    // شمارهٔ سند برای ثبت جدید به‌صورت خودکار از سرور دریافت و نمایش داده می‌شود.
+    const controller = numberChannel.begin(); loadingNumber.value = true
+    void (async () => {
+      try {
+        const number = await getNextDepartmentDocumentNumber(kind, controller.signal)
+        if (numberChannel.isCurrent(controller) && open.value && !editingId.value) form.documentNumber = number
+      } catch (error) {
+        if (isAbortError(error) || !numberChannel.isCurrent(controller)) return
+        if (!await handleUnauthorized(error)) toast.error(error instanceof Error ? error.message : 'دریافت شمارهٔ بعدی سند انجام نشد.')
+      } finally {
+        if (numberChannel.isCurrent(controller)) { numberChannel.end(controller); loadingNumber.value = false }
+      }
+    })()
+  }
+  async function  openEdit(id: string): Promise<void> {
     if (saving.value || loading.value) return
     const controller = channel.begin(); loading.value = true
     try {
       const document = await getDepartmentDocument(kind, id, controller.signal)
       if (!channel.isCurrent(controller)) return
       reset(); editingId.value = document.id; stamp.value = document.concurrencyStamp
-      Object.assign(form, { documentNumber: document.documentNumber, date: toLocalDateTime(document.date), warehouseId: document.warehouseId,
+      Object.assign(form,
+        { documentNumber: document.documentNumber, date: toLocalDateTime(document.date), warehouseId: document.warehouseId,
         departmentId: document.departmentId, personId: document.personId ?? '', personText: document.personFullName ?? '', description: document.description ?? '' })
       entry.reset(document.items.map(item => Object.assign(entry.newRow(), item, { assetNumber: item.assetNumber ?? '', description: item.description ?? '' })))
       open.value = true
@@ -58,10 +91,17 @@ export function useDepartmentDocumentForm(kind: DepartmentDocumentKind, deps: {
     Object.assign(row, { productId: product.id, productTitle: product.title, productCode: product.code, unitOfMeasureTitle: product.unitOfMeasureTitle })
     errors.clearRow(row.key, 'product'); errors.clearRow(row.key, 'quantity'); focusEntryField(row.key, 'quantity')
   }
-  function clearProduct(row: DepartmentFormRow): void { row.productId = null; row.unitOfMeasureTitle = ''; errors.clearRow(row.key, 'product') }
+
+  function clearProduct(row: DepartmentFormRow): void
+  {
+    row.productId = null;
+    row.unitOfMeasureTitle = '';
+    errors.clearRow(row.key, 'product')
+  }
+
   function validate(): boolean {
     errors.clearAll()
-    if (!form.documentNumber.trim()) errors.set('documentNumber', 'شماره سند را وارد کنید.')
+    if (editingId.value && !form.documentNumber.trim()) errors.set('documentNumber', 'شماره سند وارد نشده است.')
     if (!form.date) errors.set('date', 'تاریخ را وارد کنید.')
     if (!form.warehouseId) errors.set('warehouseId', 'انبار را انتخاب کنید.')
     if (!form.departmentId) errors.set('departmentId', 'واحد را انتخاب کنید.')
@@ -100,7 +140,7 @@ export function useDepartmentDocumentForm(kind: DepartmentDocumentKind, deps: {
     try {
       const payload: SaveDepartmentDocument = { documentNumber: form.documentNumber.trim(), date: localDateTimeToIso(form.date),
         warehouseId: form.warehouseId, departmentId: form.departmentId, personId: form.personId || null, description: form.description.trim() || null,
-        concurrencyStamp: stamp.value, items: entry.rowsForSubmission.value.map(row => ({ id: row.id, productId: row.productId!, quantity: Number(row.quantity), assetNumber: row.assetNumber.trim() || null, description: row.description.trim() || null })) }
+        concurrencyStamp: stamp.value, items: entry.rowsForSubmission.value.map(row => ({ id: row.id, productId: row.productId!, quantity: Number(row.quantity),reason: row.reason ,assetNumber: row.assetNumber.trim() || null, description: row.description.trim() || null })) }
       await saveDepartmentDocument(kind, editingId.value, payload, controller.signal)
       toast.success(editingId.value ? 'تغییرات سند ذخیره شد.' : 'سند با موفقیت ثبت شد.'); open.value = false; deps.onSaved()
     } catch (error) { if (!isAbortError(error) && !await handleUnauthorized(error)) showErrors(error) }
@@ -115,6 +155,6 @@ export function useDepartmentDocumentForm(kind: DepartmentDocumentKind, deps: {
     finally { saving.value = false }
   }
   function remove(): void { if (editingId.value && stamp.value) void removeDocument(editingId.value, stamp.value) }
-  return { settings, form, errors, open, editingId, saving, loading, formError, canCreate, canUpdate, canDelete, canSave, disabled,
+  return { settings, form, errors, open, editingId, saving, loading, loadingNumber, formError, canCreate, canUpdate, canDelete, canSave, disabled,
     ...entry, hasContent, openCreate, openEdit, selectProduct, clearProduct, save, remove, removeDocument }
 }

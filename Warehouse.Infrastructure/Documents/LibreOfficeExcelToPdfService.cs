@@ -10,6 +10,7 @@ namespace Warehouse.Infrastructure.Documents;
 public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposable
 {
     private readonly LibreOfficeOptions _options;
+    private readonly string _tempRootPath;
     private readonly ILogger<LibreOfficeExcelToPdfService> _logger;
     private readonly IOfficeProcessRunner _runner;
     private readonly SemaphoreSlim _slots;
@@ -22,9 +23,17 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
         ILogger<LibreOfficeExcelToPdfService> logger, IOfficeProcessRunner runner)
     {
         Validator.ValidateObject(options, new ValidationContext(options), validateAllProperties: true);
-        if (!Path.IsPathFullyQualified(options.ExecutablePath) || !Path.IsPathFullyQualified(options.TempRootPath))
-            throw new ArgumentException("LibreOffice executable and temporary root must be absolute paths.");
+        if (!Path.IsPathFullyQualified(options.ExecutablePath))
+            throw new ArgumentException("LibreOffice executable must be an absolute path.");
         _options = options;
+        // Relative values are rooted beside the application so the setting survives machine changes.
+        _tempRootPath = options.ResolveTempRootPath();
+        // The OpenXml SDK (used by ClosedXML) always buffers an editable package through
+        // Path.GetTempFileName(); when the hosting account's %TEMP% is not writable every
+        // workbook operation fails with HTTP 500. Redirect the process temp to the writable
+        // conversion root. The LibreOffice child process gets its own TEMP override separately.
+        Environment.SetEnvironmentVariable("TEMP", _tempRootPath);
+        Environment.SetEnvironmentVariable("TMP", _tempRootPath);
         _logger = logger;
         _runner = runner;
         _slots = new SemaphoreSlim(options.MaxConcurrentConversions, options.MaxConcurrentConversions);
@@ -42,6 +51,7 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
         var conversionId = Guid.NewGuid().ToString("N");
         string? jobDirectory = null;
         FileStream? lease = null;
+        var stage = "validating the workbook";
         var stopwatch = Stopwatch.StartNew();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(_options.TimeoutSeconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -52,17 +62,22 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
             var extension = await ExcelInputValidator.ValidateAsync(snapshot, _options, token);
             token.ThrowIfCancellationRequested();
             var executable = ResolveExecutable();
-            Directory.CreateDirectory(_options.TempRootPath);
-            if ((File.GetAttributes(_options.TempRootPath) & FileAttributes.ReparsePoint) != 0)
+            stage = "creating the temporary root";
+            Directory.CreateDirectory(_tempRootPath);
+            if ((File.GetAttributes(_tempRootPath) & FileAttributes.ReparsePoint) != 0)
                 throw new ExcelToPdfConversionException("The temporary root cannot be a symbolic link or junction.");
-            jobDirectory = Path.Combine(_options.TempRootPath, conversionId);
+            jobDirectory = Path.Combine(_tempRootPath, conversionId);
+            stage = "creating the job directory";
             Directory.CreateDirectory(jobDirectory);
+            stage = "creating the job lease";
             lease = new FileStream(Path.Combine(jobDirectory, ".lease"), FileMode.CreateNew,
                 FileAccess.ReadWrite, FileShare.None);
             var profile = Path.Combine(jobDirectory, "profile");
+            stage = "writing the conversion profile";
             Directory.CreateDirectory(Path.Combine(profile, "user"));
             await File.WriteAllTextAsync(Path.Combine(profile, "user", "registrymodifications.xcu"), ProfileSettings, token);
             var input = Path.Combine(jobDirectory, "input" + extension);
+            stage = "writing the workbook";
             await File.WriteAllBytesAsync(input, snapshot, token);
 
             var info = new ProcessStartInfo(executable)
@@ -73,6 +88,7 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
             };
             // Each process also uses its own OS temp directory (not the IIS profile's shared temp).
             var processTemp = Path.Combine(jobDirectory, "temp");
+            stage = "creating the process temp directory";
             Directory.CreateDirectory(processTemp);
             info.Environment["TEMP"] = processTemp;
             info.Environment["TMP"] = processTemp;
@@ -86,6 +102,7 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
             info.ArgumentList.Add("--outdir");
             info.ArgumentList.Add(jobDirectory);
             info.ArgumentList.Add(input);
+            stage = "running the LibreOffice conversion";
             var exitCode = await _runner.RunAsync(info, token);
             token.ThrowIfCancellationRequested();
             if (exitCode != 0)
@@ -94,6 +111,7 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
                 throw new ExcelToPdfConversionException("LibreOffice reported a conversion error. The workbook may be corrupt or unsupported.");
             }
             var output = Path.Combine(jobDirectory, "input.pdf");
+            stage = "reading the produced PDF";
             if (!File.Exists(output))
                 throw new ExcelToPdfConversionException("LibreOffice did not produce a PDF. Check the workbook and its printable sheets.");
             // Read a bounded stream instead of trusting metadata followed by an unbounded read.
@@ -121,8 +139,14 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _logger.LogError("Conversion {ConversionId} encountered a filesystem error: {ErrorType}", conversionId, ex.GetType().Name);
-            throw new ExcelToPdfConversionException("Could not access conversion files. Check temporary storage permissions and free disk space.");
+            // The OS message names the exact denied path; the temp root is named separately so a
+            // deployment can be diagnosed without guessing which directory the process cannot write.
+            _logger.LogError(
+                "Conversion {ConversionId} failed during {Stage} under temporary root {TempRootPath}: {ErrorType}: {ErrorMessage}",
+                conversionId, stage, _tempRootPath, ex.GetType().Name, ex.Message);
+            throw new ExcelToPdfConversionException(
+                $"Could not access conversion files under '{_tempRootPath}' during {stage}. " +
+                "Check temporary storage permissions and free disk space.", ex);
         }
         catch (ExcelToPdfConversionException)
         {
@@ -163,10 +187,10 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
 
     internal async Task CleanupStaleDirectoriesAsync(CancellationToken token)
     {
-        if (!Directory.Exists(_options.TempRootPath) ||
-            (File.GetAttributes(_options.TempRootPath) & FileAttributes.ReparsePoint) != 0) return;
+        if (!Directory.Exists(_tempRootPath) ||
+            (File.GetAttributes(_tempRootPath) & FileAttributes.ReparsePoint) != 0) return;
         var cutoff = DateTime.UtcNow.AddHours(-_options.StaleDirectoryAgeHours);
-        foreach (var directory in Directory.EnumerateDirectories(_options.TempRootPath))
+        foreach (var directory in Directory.EnumerateDirectories(_tempRootPath))
         {
             token.ThrowIfCancellationRequested();
             if (!Guid.TryParseExact(Path.GetFileName(directory), "N", out _) ||
@@ -187,6 +211,20 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
             }
             catch (IOException) { /* Active or already removed by another worker. */ }
         }
+
+        // The process temp is redirected here, so the OpenXml SDK's transient "tmp*.tmp" files
+        // also land in this root; remove strays a crash may have left behind.
+        foreach (var file in Directory.EnumerateFiles(_tempRootPath, "tmp*.tmp"))
+        {
+            token.ThrowIfCancellationRequested();
+            if (File.GetLastWriteTimeUtc(file) >= cutoff) continue;
+            try
+            {
+                using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+                File.Delete(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* In use. */ }
+        }
     }
 
     private async Task DeleteDirectoryAsync(string directory)
@@ -195,7 +233,14 @@ public sealed class LibreOfficeExcelToPdfService : IExcelToPdfService, IDisposab
         {
             try
             {
-                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+                if (Directory.Exists(directory))
+                {
+                    // LibreOffice can leave read-only lock files behind (e.g. ".~lock.input.pdf#");
+                    // Windows refuses to delete a directory that contains read-only files.
+                    foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+                        File.SetAttributes(file, FileAttributes.Normal);
+                    Directory.Delete(directory, recursive: true);
+                }
                 return;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

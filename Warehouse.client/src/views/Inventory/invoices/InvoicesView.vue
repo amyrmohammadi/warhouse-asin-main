@@ -104,6 +104,24 @@ function toggleInvoice(invoice: InvoiceSummary, checked: boolean): void {
   else selectedInvoices.value.delete(invoice.id)
 }
 
+function syncSelectionCheckboxes(): void {
+  const container = tableContainer.value
+  if (!container) return
+  container.querySelectorAll<HTMLInputElement>('input[type="checkbox"][data-invoice-id]').forEach(input => {
+    input.checked = selectedInvoices.value.has(input.dataset.invoiceId!)
+  })
+}
+
+function clearSelection(): void {
+  selectedInvoices.value.clear()
+  syncSelectionCheckboxes()
+}
+
+function removeFromSelection(invoice: InvoiceSummary): void {
+  selectedInvoices.value.delete(invoice.id)
+  syncSelectionCheckboxes()
+}
+
 function openPrint(): void {
   if (!selected.value.length || printing.value) return
   sendToFinance.value = false
@@ -127,6 +145,7 @@ async function printSelected(): Promise<void> {
     void loadMetrics()
     printOpen.value = false
     selectedInvoices.value.clear()
+    syncSelectionCheckboxes()
     try {
       await printPdf(pdf, 'چاپ فاکتورهای انتخاب‌شده')
     } catch (error) {
@@ -449,7 +468,7 @@ onBeforeUnmount(() => {
     </div>
     <div class="table-responsive invoice-print-selection">
       <table class="table table-sm">
-        <thead><tr><th>ردیف چاپ</th><th>شماره فاکتور</th><th>طرف حساب</th><th>مبلغ</th><th>اطلاعات ناقص</th></tr></thead>
+        <thead><tr><th>ردیف چاپ</th><th>شماره فاکتور</th><th>طرف حساب</th><th>مبلغ</th><th>اطلاعات ناقص</th><th>حذف از چاپ</th></tr></thead>
         <tbody>
           <tr v-for="(invoice, index) in selected" :key="invoice.id">
             <td>{{ formatPersianNumber(index + 1) }}</td>
@@ -459,6 +478,12 @@ onBeforeUnmount(() => {
             <td>
               <button v-if="invoice.price == null || !invoice.counterparty?.trim()" type="button" class="btn btn-sm btn-outline-primary"
                       :disabled="printing" @click="completeInvoice(invoice)">تکمیل اطلاعات</button>
+            </td>
+            <td>
+              <button type="button" class="btn btn-sm btn-outline-danger" :disabled="printing"
+                      title="حذف از چاپ" aria-label="حذف از چاپ" @click="removeFromSelection(invoice)">
+                <i class="las la-times" aria-hidden="true"></i>
+              </button>
             </td>
           </tr>
         </tbody>
@@ -531,10 +556,10 @@ onBeforeUnmount(() => {
                           @remove="filters.onRemove">
           <template v-if="canPrint" #toolbar-actions>
             <div class="invoice-print-actions">
-              <!-- <button v-if="selected.length" type="button" class="btn btn-outline-secondary btn-sm"
-                      title="لغو انتخاب‌ها" aria-label="لغو انتخاب‌ها" :disabled="printing" @click="selectedInvoices.clear()">
-                <i class="las la-times" aria-hidden="true"></i><span class="invoice-print-actions__label"> لغو انتخاب‌ها</span>
-              </button> -->
+              <button v-if="selected.length" type="button" class="btn btn-outline-danger btn-sm"
+                      title="حذف انتخاب‌شده‌ها" aria-label="حذف انتخاب‌شده‌ها" :disabled="printing" @click="clearSelection">
+                <i class="las la-times" aria-hidden="true"></i><span class="invoice-print-actions__label"> حذف انتخاب‌شده‌ها</span>
+              </button>
               <button type="button" class="btn btn-primary btn-sm" title="چاپ انتخاب‌شده‌ها" aria-label="چاپ انتخاب‌شده‌ها"
                       :disabled="printing || !selected.length" @click="openPrint">
                 <i class="las la-print" aria-hidden="true"></i><span class="invoice-print-actions__label"> چاپ انتخاب‌شده‌ها</span>
@@ -550,6 +575,7 @@ onBeforeUnmount(() => {
                      class="display responsive nowrap table-striped table table-sm users-table inventory-data-table">
             <template #column-selection="{ rowData }">
               <input type="checkbox" :checked="selectedInvoices.has(rowData.id)" :disabled="printing"
+                     :data-invoice-id="rowData.id"
                      :aria-label="`انتخاب فاکتور ${rowData.invoiceNumber}`"
                      @change="toggleInvoice(rowData, ($event.target as HTMLInputElement).checked)" />
               <span v-if="selectionOrder.has(rowData.id)" class="badge light badge-primary mr-1"

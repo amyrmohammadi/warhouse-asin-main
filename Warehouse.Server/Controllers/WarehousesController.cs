@@ -103,3 +103,4 @@ public sealed class WarehousesController(ISender sender, IMapper mapper) : Contr
         return result.IsSuccess ? Ok(result) : NotFound(result);
     }
 }
+

@@ -10,6 +10,7 @@ using Warehouse.Application.Features.Inventory.DepartmentReceipts.Commands.SaveD
 using Warehouse.Application.Features.Inventory.DepartmentReceipts.Commands.DeleteDepartmentReceipt;
 using Warehouse.Application.Features.Inventory.DepartmentReceipts.Queries.GetDepartmentReceiptById;
 using Warehouse.Application.Features.Inventory.DepartmentReceipts.Queries.GetDepartmentReceipts;
+using Warehouse.Application.Features.Inventory.DepartmentReceipts.Queries.GetNextDepartmentReceiptNumber;
 using Warehouse.Server.Contracts.Inventory;
 
 namespace Warehouse.Server.Controllers;
@@ -37,6 +38,11 @@ public sealed class DepartmentReceiptsController(ISender sender) : ControllerBas
     [Authorize(Policy = PermissionPolicyNames.Inventory.DepartmentReceiptsRead)]
     public async Task<IActionResult> GetOptions(CancellationToken token) =>
         Ok(await sender.Send(new GetDepartmentDocumentOptionsQuery(), token));
+
+    [HttpGet("next-number")]
+    [Authorize(Policy = PermissionPolicyNames.Inventory.DepartmentReceiptsCreate)]
+    public async Task<IActionResult> GetNextNumber(CancellationToken token) =>
+        Ok(await sender.Send(new GetNextDepartmentReceiptNumberQuery(), token));
 
     [HttpGet("{id:guid}")]
     [Authorize(Policy = PermissionPolicyNames.Inventory.DepartmentReceiptsRead)]

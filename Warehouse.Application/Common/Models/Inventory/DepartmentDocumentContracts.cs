@@ -1,8 +1,9 @@
 using Warehouse.Application.Common.Models.MasterData;
+using Warehouse.Domain.Enums;
 
 namespace Warehouse.Application.Common.Models.Inventory;
 
-public sealed record SaveDepartmentDocumentItem(Guid ProductId, decimal Quantity,
+public sealed record SaveDepartmentDocumentItem(Guid ProductId, decimal Quantity,GoodsIssueExitReason reason,
     string? AssetNumber = null, string? Description = null, Guid? Id = null);
 
 public sealed class DepartmentDocumentItemSummary
@@ -15,6 +16,7 @@ public sealed class DepartmentDocumentItemSummary
     public decimal Quantity { get; init; }
     public string? AssetNumber { get; init; }
     public string? Description { get; init; }
+    public GoodsIssueExitReason Reason { get; init; }
 }
 
 public abstract class DepartmentDocumentSummary
@@ -56,5 +58,5 @@ public sealed class DepartmentDocumentOptions
 public sealed record DepartmentDocumentItemRow(Guid Id, Guid DocumentId, Guid ConcurrencyStamp,
     string DocumentNumber, DateTimeOffset Date, Guid WarehouseId, string WarehouseTitle, Guid DepartmentId, string DepartmentTitle,
     Guid? PersonId, string? PersonFullName, Guid ProductId, string ProductTitle, string ProductCode, string UnitOfMeasureTitle,
-    decimal Quantity, string? AssetNumber, string? Description, string? DocumentDescription);
+    decimal Quantity, string? AssetNumber, string? Description, string? DocumentDescription,GoodsIssueExitReason? Reason=null);
 public sealed record DepartmentDocumentMetrics(int TodayDocumentCount, int TodayItemCount, int CreatedDocumentCount, int CreatedItemCount);
