@@ -7,6 +7,7 @@ let sequence = 0
 export function useModalStack() {
   const id = ++sequence
   const isTop = computed(() => stack.value.at(-1) === id)
+  const zIndex = computed(() => 1050 + Math.max(0, stack.value.indexOf(id)) * 20)
 
   function push(): void {
     if (stack.value.includes(id)) return
@@ -17,5 +18,5 @@ export function useModalStack() {
     stack.value = stack.value.filter(item => item !== id)
     if (!stack.value.length) document.body.classList.remove('modal-open')
   }
-  return { push, remove, isTop }
+  return { push, remove, isTop, zIndex }
 }

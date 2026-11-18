@@ -433,6 +433,74 @@ public sealed class UpdateGoodsReceiptTests
         Assert.Equal(currentReceipt.EnteredAtUtc, issueItem.ReturnAtUtc);
     }
 
+    [Theory]
+    [InlineData(false, false, false, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, false, false, false)]
+    public async Task Update_ReturnLink_UsesOnlyReturnableRowsAndHonorsSelection(
+        bool secondReturnable, bool selectSecond, bool invalidSelection, bool expectedSuccess, bool firstReturnable = true)
+    {
+        await using var context = new ApplicationTestContext();
+        var person = new Person("تحویل‌دهنده", "");
+        var unit = new UnitOfMeasure("عدد", null);
+        var product = new Product("کالا", "P-1", unit.Id, null);
+        typeof(Product).GetProperty(nameof(Product.UnitOfMeasure))!.SetValue(product, unit);
+        var issue = new GoodsIssue("OUT-1", DateTimeOffset.UtcNow.AddDays(-1), null, person.Id);
+        var first = issue.AddItem(product.Id, product.Code, 5, "A", null, null,
+            GoodsIssueExitReason.Repair, firstReturnable, "اول", null, null, 0);
+        var second = issue.AddItem(product.Id, product.Code, 5, "B", null, null,
+            GoodsIssueExitReason.Repair, secondReturnable, "دوم", null, null, 1);
+        foreach (var row in issue.Items)
+            typeof(GoodsIssueItem).GetProperty(nameof(GoodsIssueItem.GoodsIssue))!.SetValue(row, issue);
+        var receipt = new GoodsReceipt(DateTimeOffset.UtcNow, null, person.Id, "1");
+        receipt.AddItem(product.Id, null, null, null, null, 1, null, null, 0);
+        typeof(GoodsReceipt).GetProperty(nameof(GoodsReceipt.Deliverer))!.SetValue(receipt, person);
+        typeof(GoodsReceiptItem).GetProperty(nameof(GoodsReceiptItem.Product))!.SetValue(receipt.Items.Single(), product);
+        Register(context, new MemoryRepository<Person>([person]));
+        Register(context, new MemoryRepository<Product>([product]));
+        Register(context, new MemoryRepository<UnitOfMeasure>([unit]));
+        Register(context, new MemoryRepository<StorageWarehouse>([]));
+        Register(context, new MemoryRepository<Supplier>([]));
+        Register(context, new MemoryRepository<Invoice>([]));
+        Register(context, new MemoryRepository<GoodsIssue>([issue]));
+        Register(context, new MemoryRepository<GoodsIssueItem>([first, second]));
+        Register(context, new MemoryRepository<GoodsReceipt>([receipt]));
+        Register(context, new MemoryRepository<GoodsReceiptItem>([receipt.Items.Single()]));
+        var candidates = await context.Sender.Send(new Warehouse.Application.Features.Inventory.GoodsReceipts
+            .Queries.GetReturnableGoodsIssueItems.GetReturnableGoodsIssueItemsQuery("OUT-1", product.Id, product.Code));
+        Assert.True(candidates.IsSuccess);
+        Assert.Equal((firstReturnable ? 1 : 0) + (secondReturnable ? 1 : 0), candidates.Data!.Count);
+        Assert.Equal(firstReturnable, candidates.Data.Any(row => row.Id == first.Id && row.RowNumber == 1));
+        Assert.Equal(secondReturnable, candidates.Data.Any(row => row.Id == second.Id));
+        var selected = invalidSelection ? Guid.NewGuid() : selectSecond ? second.Id : (Guid?)null;
+        var values = new CreateGoodsReceiptCommand(receipt.EnteredAtUtc, null, person.Id, null, "1",
+            [new CreateGoodsReceiptItem(product.Id, null, null, null, null, null, null, null, null,
+                null, 1, null, null, "OUT-1", receipt.Items.Single().Id, selected)]);
+
+        var result = await context.Sender.Send(new UpdateGoodsReceiptCommand(receipt.Id, values,
+            true, true, true, receipt.ConcurrencyStamp));
+
+        Assert.Equal(expectedSuccess, result.IsSuccess);
+        if (expectedSuccess)
+        {
+            var target = selectSecond ? second : first;
+            var other = selectSecond ? first : second;
+            Assert.Equal(target.Id, result.Data!.Items.Single().GoodsIssueItemId);
+            Assert.Equal(receipt.EnteredAtUtc, target.ReturnAtUtc);
+            Assert.Null(other.ReturnAtUtc);
+        }
+        else
+        {
+            Assert.Null(receipt.Items.Single().GoodsIssueItemId);
+            Assert.Null(first.ReturnAtUtc);
+            Assert.Null(second.ReturnAtUtc);
+            await context.UnitOfWork.DidNotReceive().SaveAsync(Arg.Any<CancellationToken>());
+        }
+    }
+
     private static void Register<T>(
         ApplicationTestContext context, MemoryRepository<T> repository) where T : Entity<Guid> =>
         context.UnitOfWork.Repository<T>().Returns(repository);

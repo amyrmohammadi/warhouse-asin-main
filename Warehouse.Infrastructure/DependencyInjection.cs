@@ -130,6 +130,7 @@ public static class DependencyInjection
         services.AddSingleton<IGoodsIssuePdfService, GoodsIssuePdfService>();
         services.AddSingleton<IInvoicePdfService, InvoicePdfService>();
         services.AddSingleton<IGoodsReceiptListPdfService, GoodsReceiptListPdfService>();
+        services.AddSingleton<IGoodsIssueListPdfService, GoodsIssueListPdfService>();
         services.AddHostedService<ExcelToPdfTempCleanupService>();
 
         return services;

@@ -9,6 +9,8 @@ import {
   createGoodsReceipt,
   deleteGoodsReceipt,
   getGoodsReceipt,
+  getReturnableGoodsIssueItems,
+  type ReturnableGoodsIssueItem,
   GoodsReceiptsApiError,
   updateGoodsReceipt,
   type CreateGoodsReceiptRequest,
@@ -39,7 +41,8 @@ export interface FormItem {
   supplierText: string
   receiptNumber: string
   issueNumber: string
-  quantity: number | null
+  goodsIssueItemId: string | null
+  quantity: number | string | null
   requestNumber: string
   description: string
 }
@@ -84,14 +87,14 @@ function newItem(key: number): FormItem {
   return {
     key, id: null, isLocked: false, persisted: false, productText: '', productId: null, productCode: '', unitOfMeasureId: null, unitOfMeasureTitle: '',
     warehouseId: '', invoiceStatus: null, invoiceNumber: '', supplierId: '', supplierText: '',
-    receiptNumber: '', issueNumber: '', quantity: null, requestNumber: '', description: '',
+    receiptNumber: '', issueNumber: '', goodsIssueItemId: null, quantity: null, requestNumber: '', description: '',
   }
 }
 
 function itemHasContent(item: FormItem): boolean {
   return Boolean(
     item.productId || item.productText.trim() || item.productCode.trim() || item.unitOfMeasureId ||
-    item.unitOfMeasureTitle.trim() || item.quantity !== null || item.issueNumber.trim() || item.requestNumber.trim() || item.description.trim(),
+    item.unitOfMeasureTitle.trim() || (item.quantity !== null && item.quantity !== '') || item.issueNumber.trim() || item.requestNumber.trim() || item.description.trim(),
   )
 }
 
@@ -112,6 +115,53 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   const concurrencyStamp = ref<string | null>(null)   // جدید
   const saving = ref(false)
   const formError = ref('')
+  const issuePickerOpen = ref(false)
+  const issueCandidates = ref<ReturnableGoodsIssueItem[]>([])
+  const issuePickerTitle = ref('')
+  let finishIssueSelection: ((id: string | null) => void) | null = null
+
+  function chooseIssueItem(id: string | null): void {
+    issuePickerOpen.value = false
+    finishIssueSelection?.(id)
+    finishIssueSelection = null
+  }
+
+  async function resolveIssueItem(item: FormItem, signal: AbortSignal, forceSelection = false): Promise<boolean> {
+    if (!item.issueNumber.trim()) { item.goodsIssueItemId = null; return true }
+    const candidates = await getReturnableGoodsIssueItems(item.issueNumber.trim(), item.productId, item.productCode, signal)
+    if (!candidates.length) throw new Error(`در سند خروج «${item.issueNumber}» ردیف دارای تیک برگشت دارد برای «${item.productText}» پیدا نشد.`)
+    if (!forceSelection && candidates.length === 1) { item.goodsIssueItemId = candidates[0]!.id; return true }
+    if (!forceSelection && candidates.some(candidate => candidate.id === item.goodsIssueItemId)) return true
+    issueCandidates.value = candidates
+    issuePickerTitle.value = `انتخاب ردیف برگشت ${item.productText} — خروج ${item.issueNumber}`
+    issuePickerOpen.value = true
+    const selected = await new Promise<string | null>(resolve => { finishIssueSelection = resolve })
+    if (!selected) return false
+    item.goodsIssueItemId = selected
+    return true
+  }
+
+  async function selectIssueRow(item: FormItem): Promise<void> {
+    if (saving.value || item.isLocked || !permissions.canInitialEntry) return
+    if (!item.productId && !item.productCode.trim()) {
+      formError.value = 'برای انتخاب ردیف برگشت، ابتدا کالا را انتخاب کنید یا کد آن را وارد کنید.'
+      toast.error(formError.value)
+      return
+    }
+    saving.value = true
+    formError.value = ''
+    const previous = item.goodsIssueItemId
+    try {
+      if (!await resolveIssueItem(item, new AbortController().signal, true)) item.goodsIssueItemId = previous
+    } catch (error) {
+      if (!await handleUnauthorized(error)) {
+        formError.value = error instanceof Error ? error.message : 'دریافت ردیف خروج انجام نشد.'
+        toast.error(formError.value)
+      }
+    } finally {
+      saving.value = false
+    }
+  }
 
   const form = reactive({ enteredAtLocal: '', description: '', delivererId: '', delivererText: '', pageNumber: '' })
   const entry = useEntryRows<FormItem>({ create: newItem, hasContent: itemHasContent, minimumRows: 8 })
@@ -170,6 +220,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
       warehouseId: item.warehouseId ?? '', invoiceStatus: item.invoiceStatus, invoiceNumber: item.invoiceNumber ?? '',
       supplierId: item.supplierId ?? '', supplierText: item.counterparty ?? '', receiptNumber: item.receiptNumber ?? '',
       issueNumber: item.issueNumber ?? '',
+      goodsIssueItemId: item.goodsIssueItemId ?? null,
       quantity: item.quantity, requestNumber: item.requestNumber ?? '', description: item.description ?? '',
     })))
     open.value = true
@@ -189,6 +240,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   }
 
   function selectProduct(item: FormItem, product: Product): void {
+    if (item.productId !== product.id) item.goodsIssueItemId = null
     inheritFromPrevious(item)
     item.productId = product.id
     item.productText = product.title
@@ -210,6 +262,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
 
   /** متن کالا دستی تغییر کرد؛ انتخاب قبلی بی‌اعتبار می‌شود. */
   function clearProduct(item: FormItem, field: 'title' | 'code'): void {
+    item.goodsIssueItemId = null
     item.productId = null
     item.unitOfMeasureId = null
     item.unitOfMeasureTitle = ''
@@ -236,7 +289,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   }
 
   // ── اعتبارسنجی ──────────────────────────────────────────────────
-  function validate(): boolean {
+  function validate(checkDuplicates = true): boolean {
     errors.clearAll()
     const { canManageInvoice, canManageMasterData, canCreateProducts } = permissions
 
@@ -258,12 +311,14 @@ export function useGoodsReceiptForm(deps: Dependencies) {
       if (!item.productText.trim()) set('product', 'عنوان کالا را وارد کنید.')
       else if (!item.productId && !canCreateProducts)
         set('product', 'کالا را از فهرست انتخاب کنید؛ مجوز افزودن کالای جدید را ندارید.')
-      if (!item.quantity || item.quantity <= 0) set('quantity', 'مقدار باید بزرگ‌تر از صفر باشد.')
+      if (!Number.isFinite(Number(item.quantity)) || Number(item.quantity) <= 0)
+        set('quantity', 'مقدار باید بزرگ‌تر از صفر باشد.')
+      if (!item.warehouseId.trim()) set('warehouse', 'انبار را انتخاب کنید.')
       if (!item.productId && !item.productCode.trim()) set('code', 'کد کالای جدید را وارد کنید.')
       if (!item.productId && !item.unitOfMeasureId) set('unit', 'واحد را از فهرست موجود انتخاب کنید.')
     }
 
-    validateDuplicates(items)
+    if (checkDuplicates) validateDuplicates(items)
     return !errors.hasAny()
   }
 
@@ -273,6 +328,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
     return JSON.stringify([
       product, item.warehouseId, item.invoiceStatus, textKey(item.invoiceNumber),
       item.supplierId || `new:${textKey(item.supplierText)}`, textKey(item.receiptNumber),
+      textKey(item.issueNumber), item.goodsIssueItemId,
       Number(item.quantity), textKey(item.requestNumber), textKey(item.description),
     ])
   }
@@ -331,6 +387,14 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   }
 
   // ── ذخیره و حذف ─────────────────────────────────────────────────
+  function showValidationErrors(): void {
+    const [path, message] = Object.entries(errors.errors)[0] ?? []
+    const row = path?.match(/^row\.(\d+)\./)
+    const index = row ? entry.rows.value.findIndex(item => item.key === Number(row[1])) : -1
+    formError.value = index >= 0 ? `ردیف ${index + 1}: ${message}` : (message ?? 'اطلاعات فرم را بررسی کنید.')
+    toast.error(formError.value)
+  }
+
   function buildPayload(): CreateGoodsReceiptRequest {
     const { canManageInvoice, canManageReceipt } = permissions
     return {
@@ -353,6 +417,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
         supplierTitle: canManageInvoice && !item.supplierId ? (item.supplierText.trim() || null) : null,
         receiptNumber: canManageReceipt ? (item.receiptNumber.trim() || null) : null,
         issueNumber: item.issueNumber.trim() || null,
+        goodsIssueItemId: item.issueNumber.trim() ? item.goodsIssueItemId : null,
         quantity: Number(item.quantity),
         requestNumber: item.requestNumber.trim() || null,
         description: item.description.trim() || null,
@@ -361,12 +426,22 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   }
 
   async function save(): Promise<void> {
-    if (!validate()) { formError.value = ''; return }
+    if (saving.value) return
+    if (!validate(false)) { showValidationErrors(); return }
     const controller = channel.begin()
     saving.value = true
     formError.value = ''
     const wasEditing = Boolean(editingId.value)
     try {
+      if (permissions.canInitialEntry) {
+        for (const item of entry.rowsForSubmission.value) {
+          if (!item.isLocked && !await resolveIssueItem(item, controller.signal)) {
+            formError.value = 'ثبت انجام نشد؛ ردیف برگشت از خروج را انتخاب کنید.'
+            return
+          }
+        }
+      }
+      if (!validate()) { showValidationErrors(); return }
       const payload = buildPayload()
       if (editingId.value) await updateGoodsReceipt(editingId.value, payload, controller.signal)
       else await createGoodsReceipt(payload, controller.signal)
@@ -376,12 +451,9 @@ export function useGoodsReceiptForm(deps: Dependencies) {
     } catch (error) {
       if (isAbortError(error)) return
       if (await handleUnauthorized(error)) return
-      if (error instanceof GoodsReceiptsApiError && applyApiFieldErrors(error)) formError.value = ''
-      // if (error instanceof GoodsReceiptsApiError && (error.status === 409 || error.status === 412)) {
-      //   formError.value = 'این سند توسط کاربر دیگری تغییر کرده است. مودال را ببندید و سند را دوباره باز کنید.'
-      //   return
-      // }
-      else formError.value = error instanceof Error ? error.message : 'ثبت ورود کالا انجام نشد.'
+      if (error instanceof GoodsReceiptsApiError) applyApiFieldErrors(error)
+      formError.value = error instanceof Error ? error.message : 'ثبت ورود کالا انجام نشد.'
+      toast.error(formError.value)
     } finally {
       if (channel.isCurrent(controller)) { channel.end(controller); saving.value = false }
     }
@@ -412,6 +484,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   }
 
   return {
+    issuePickerOpen, issueCandidates, issuePickerTitle, chooseIssueItem, selectIssueRow,
     permissions, open, editingId, saving, formError, form, errors, hasLockedItems,
     rows: entry.rows, mode: entry.mode, setMode: entry.setMode, addRow: entry.addRow,
     removeRow: (index: number) => { if (!entry.rows.value[index]?.isLocked) entry.removeRow(index) },

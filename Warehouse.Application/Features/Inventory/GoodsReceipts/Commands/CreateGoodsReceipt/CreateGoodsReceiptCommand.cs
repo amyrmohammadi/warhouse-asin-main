@@ -30,4 +30,5 @@ public sealed record CreateGoodsReceiptItem(
     string? RequestNumber,
     string? Description,
     string? IssueNumber = null,
-    Guid? Id = null);
+    Guid? Id = null,
+    Guid? GoodsIssueItemId = null);

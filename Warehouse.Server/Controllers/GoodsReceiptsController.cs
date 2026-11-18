@@ -17,6 +17,7 @@ using Warehouse.Application.Features.Inventory.GoodsReceipts.Queries.GetGoodsRec
 using Warehouse.Application.Features.Inventory.GoodsReceipts.Queries.GetGoodsReceiptMetrics;
 using Warehouse.Application.Features.Inventory.GoodsReceipts.Queries.GetGoodsReceiptOptions;
 using Warehouse.Application.Features.Inventory.GoodsReceipts.Queries.GetGoodsReceipts;
+using Warehouse.Application.Features.Inventory.GoodsReceipts.Queries.GetReturnableGoodsIssueItems;
 using Warehouse.Application.Features.Auditing.Queries.GetGoodsReceiptItemHistory;
 using Warehouse.Server.Contracts.Inventory;
 using Warehouse.Domain.Enums;
@@ -31,6 +32,16 @@ public sealed class GoodsReceiptsController(
     IAuthorizationService authorizationService) : ControllerBase
 {
     private const int ExportBatchSize = 500;
+
+    [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsReceiptsInitialEntry)]
+    [HttpGet("returnable-issue-items")]
+    [ProducesResponseType(typeof(Result<IReadOnlyList<ReturnableGoodsIssueItem>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetReturnableIssueItems(
+        [FromQuery] GetReturnableGoodsIssueItemsQuery query, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(query, cancellationToken);
+        return result.IsSuccess ? Ok(result) : BadRequest(result);
+    }
 
     [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsReceiptsPrint)]
     [HttpGet("items/print")]
@@ -425,7 +436,7 @@ public sealed class GoodsReceiptsController(
                 item.Quantity,
                 item.RequestNumber,
                 item.Description,
-                item.IssueNumber)).ToArray());
+                item.IssueNumber, GoodsIssueItemId: item.GoodsIssueItemId)).ToArray());
         var result = await sender.Send(command, cancellationToken);
         return result.IsSuccess
             ? CreatedAtAction(nameof(GetById), new { id = result.Data!.Id }, result)
@@ -491,7 +502,7 @@ public sealed class GoodsReceiptsController(
                 item.RequestNumber,
                 item.Description,
                 canInitialEntry ? item.IssueNumber : null,
-                item.Id)).ToArray());
+                item.Id, canInitialEntry ? item.GoodsIssueItemId : null)).ToArray());
         var result = await sender.Send(new UpdateGoodsReceiptCommand(
             id, command, canInitialEntry, canManageInvoice, canManageReceipt,
             request.ConcurrencyStamp ?? Guid.Empty, canEditWarehouse), cancellationToken);

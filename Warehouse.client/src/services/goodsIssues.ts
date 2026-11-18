@@ -191,9 +191,22 @@ export function setGoodsIssueFinalization(
 }
 
 export async function getGoodsIssuePdf(id: string, signal?: AbortSignal): Promise<Blob> {
-  const response = await authorizedFetch(`/endpoint/inventory/goods-issues/${encodeURIComponent(id)}/pdf`, { signal })
+  return requestPdf(`/endpoint/inventory/goods-issues/${encodeURIComponent(id)}/pdf`, signal)
+}
+
+export function printGoodsIssues(mode: 'issues' | 'items', columns: string[],
+  parameters: GoodsIssueListParameters = {}): Promise<Blob> {
+  const query = new URLSearchParams()
+  appendListParameters(query, parameters)
+  for (const column of columns) query.append('columns', column)
+  const path = mode === 'items' ? 'items/print' : 'print'
+  return requestPdf(`/endpoint/inventory/goods-issues/${path}?${query}`, parameters.signal)
+}
+
+async function requestPdf(path: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await authorizedFetch(path, { signal })
   if (!response.ok) {
-    let message = 'دریافت PDF سند خروج انجام نشد.'
+    let message = 'دریافت PDF خروج کالا انجام نشد.'
     try {
       const payload = await response.json() as { title?: string; messages?: string[] }
       message = payload.messages?.find(Boolean) ?? payload.title ?? message

@@ -4,10 +4,27 @@ import type { DateFilterValue, NumericFilterValue, TextFilterValue } from '@/typ
 
 const basePath = '/endpoint/inventory/goods-receipts'
 
+export interface ReturnableGoodsIssueItem {
+  id: string
+  rowNumber: number
+  quantity: number
+  assetNumber: string | null
+  deliveringUnit: string | null
+  description: string | null
+}
+
+export function getReturnableGoodsIssueItems(issueNumber: string, productId: string | null,
+  productCode: string, signal?: AbortSignal): Promise<ReturnableGoodsIssueItem[]> {
+  const query = new URLSearchParams({ issueNumber, productCode })
+  if (productId) query.set('productId', productId)
+  return request(`${basePath}/returnable-issue-items?${query}`, { signal }, 'دریافت ردیف‌های خروج انجام نشد.')
+}
+
 export type InvoiceStatus = 'DoesNotHave' | 'HasInvoice'
 export type InvoiceStatusFilter = InvoiceStatus | 'NotEntered'
 
 export interface GoodsReceiptItem {
+  goodsIssueItemId: string | null
   isLocked: boolean
   id: string
   issueNumber: string | null
@@ -144,6 +161,7 @@ export interface GoodsReceiptListParameters {
 }
 
 export interface CreateGoodsReceiptItemRequest {
+  goodsIssueItemId?: string | null
   id?: string | null
   issueNumber: string | null
   productId: string | null

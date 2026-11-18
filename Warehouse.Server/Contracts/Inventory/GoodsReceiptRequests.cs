@@ -26,7 +26,8 @@ public sealed record CreateGoodsReceiptItemRequest(
     string? RequestNumber,
     string? Description,
     string? IssueNumber = null,
-    Guid? Id = null);
+    Guid? Id = null,
+    Guid? GoodsIssueItemId = null);
 
 
 public sealed class ImportGoodsReceiptsRequest

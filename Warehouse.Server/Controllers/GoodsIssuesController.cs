@@ -31,6 +31,71 @@ public sealed class GoodsIssuesController(
 {
     private const int ExportBatchSize = 100;
 
+    [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesRead)]
+    [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesExport)]
+    [HttpGet("items/print")]
+    [Produces("application/pdf")]
+    public async Task<IActionResult> PrintItems(
+        [FromQuery] GetGoodsIssueItemsQuery query, [FromQuery] string[] columns,
+        [FromServices] IGoodsIssueListPdfService pdfService, CancellationToken cancellationToken)
+    {
+        var selected = SelectPrintColumns(columns, GoodsIssuePrintColumns.Items);
+        if (selected.Length == 0) return BadRequest(Result.Error("حداقل یک ستون معتبر برای چاپ انتخاب کنید."));
+        var rows = new List<GoodsIssueItemRowSummary>();
+        for (var page = 1; ; page++)
+        {
+            var result = await sender.Send(query with { PageNumber = page, PageSize = ExportBatchSize }, cancellationToken);
+            if (!result.IsSuccess || result.Data is null) return BadRequest(result);
+            rows.AddRange(result.Data.Items);
+            if (result.Data.Items.Count < ExportBatchSize || rows.Count >= result.Data.FilteredCount) break;
+        }
+        return await PrintListPdfAsync(() => pdfService.GenerateItemsAsync(rows, selected, cancellationToken));
+    }
+
+    [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesRead)]
+    [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesExport)]
+    [HttpGet("print")]
+    [Produces("application/pdf")]
+    public async Task<IActionResult> PrintIssues(
+        [FromQuery] GetGoodsIssuesQuery query, [FromQuery] string[] columns,
+        [FromServices] IGoodsIssueListPdfService pdfService, CancellationToken cancellationToken)
+    {
+        var selected = SelectPrintColumns(columns, GoodsIssuePrintColumns.Issues);
+        if (selected.Length == 0) return BadRequest(Result.Error("حداقل یک ستون معتبر برای چاپ انتخاب کنید."));
+        var rows = new List<GoodsIssueSummary>();
+        for (var page = 1; ; page++)
+        {
+            var result = await sender.Send(query with { PageNumber = page, PageSize = ExportBatchSize }, cancellationToken);
+            if (!result.IsSuccess || result.Data is null) return BadRequest(result);
+            rows.AddRange(result.Data.Items);
+            if (result.Data.Items.Count < ExportBatchSize || rows.Count >= result.Data.FilteredCount) break;
+        }
+        return await PrintListPdfAsync(() => pdfService.GenerateIssuesAsync(rows, selected, cancellationToken));
+    }
+
+    private static string[] SelectPrintColumns(string[] columns, IReadOnlyList<GoodsIssuePrintColumn> definitions) =>
+        columns.Where(key => definitions.Any(column => column.Key == key)).Distinct().ToArray();
+
+    private async Task<IActionResult> PrintListPdfAsync(Func<Task<byte[]>> generate)
+    {
+        try
+        {
+            var pdf = await generate();
+            Response.Headers.CacheControl = "no-store";
+            return File(pdf, "application/pdf");
+        }
+        catch (TimeoutException)
+        {
+            return Problem(statusCode: StatusCodes.Status504GatewayTimeout,
+                title: "تولید PDF بیشتر از زمان مجاز طول کشید. دوباره تلاش کنید.");
+        }
+        catch (ExcelToPdfConversionException)
+        {
+            return Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "تولید PDF فهرست خروج انجام نشد. وضعیت سرویس چاپ را با مدیر سیستم بررسی کنید.");
+        }
+    }
+
     [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesCreate)]
     [HttpGet("next-number")]
     public async Task<ActionResult<Result<string>>> GetNextNumber(CancellationToken cancellationToken)

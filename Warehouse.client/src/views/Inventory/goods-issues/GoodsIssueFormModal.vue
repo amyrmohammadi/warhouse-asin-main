@@ -375,8 +375,8 @@ defineExpose({ openCreate, openEdit, removeDocument })
 .goods-issue-modal .modal-dialog
  { margin: 1.5rem auto;
    max-height: 85vh; 
-   max-width: 1550px; 
-   width: calc(100vw - 3rem);
+   max-width: 1580px;
+   width: calc(100vw - 3rem + 30px);
    }
 @media (max-width: 575px) {
   .goods-issue-modal .modal-dialog 

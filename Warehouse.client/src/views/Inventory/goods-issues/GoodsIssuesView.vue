@@ -27,6 +27,7 @@ import {
   getGoodsIssueMetrics,
   type GoodsIssueMetrics,
   getGoodsIssuePdf,
+  printGoodsIssues,
   GOODS_ISSUE_EXIT_REASON_OPTIONS,
   type GoodsIssueImportSummary,
   type GoodsIssueExitReason,
@@ -93,6 +94,7 @@ const editLoading = ref(false)
 const deletingId = ref<string | null>(null)
 const exporting = ref(false)
 const printingId = ref<string | null>(null)
+const printing = ref(false)
 const importOpen = ref(false)
 const finalizationOpen = ref(false)
 const finalizationDay = ref('')
@@ -380,6 +382,36 @@ function onSaved(reason: 'created' | 'updated' | 'deleted'): void {
 }
 
 const printChannel = useRequestChannel()
+const listPrintChannel = useRequestChannel()
+async function printItems(): Promise<void> {
+  if (!canExport || printing.value) return
+  const mode = tableMode.value
+  const selectedColumns = columns[mode]
+    .map(column => String(column.name ?? ''))
+    .filter(key => key && key !== 'actions' && isColumnVisible(key))
+  if (!selectedColumns.length) {
+    toast.error('حداقل یک ستون برای چاپ انتخاب کنید.')
+    return
+  }
+  const controller = listPrintChannel.begin()
+  printing.value = true
+  const order = table.value?.dt.order()[0]
+  const sortBy = order ? String(columns[mode][order[0]]?.name ?? '') : undefined
+  try {
+    const pdf = await printGoodsIssues(mode, selectedColumns, {
+      ...currentFilterParameters(), sortBy, sortDescending: order ? order[1] === 'desc' : undefined,
+      signal: controller.signal,
+    })
+    await printPdf(pdf, 'چاپ خروج کالا', controller.signal)
+  } catch (error) {
+    if (isAbortError(error)) return
+    if (await handleUnauthorized(error)) return
+    toast.error(error instanceof Error ? error.message : 'آماده‌سازی چاپ انجام نشد.')
+  } finally {
+    if (listPrintChannel.isCurrent(controller)) { listPrintChannel.end(controller); printing.value = false }
+  }
+}
+
 async function printDocument(row: GoodsIssue | GoodsIssueItemRow): Promise<void> {
   if (!canExport || printingId.value) return
   const controller = printChannel.begin()
@@ -502,10 +534,11 @@ onBeforeUnmount(() => {
         <InventoryListToolbar :mode="tableMode" :modes="VIEW_MODES" entity-label="خروجی کالا"
                               create-label="ثبت خروج کالا" :can-create="canCreate" :can-import="canImport" :can-export="canExport"
                               :create-disabled="optionsLoading" :exporting="exporting"
+                              :can-print="canExport" :printing="printing"
                               :columns="toggleable[tableMode]" :is-column-visible="isColumnVisible"
                               :column-menu-open="menuOpen"
                               @update:mode="tableMode = $event as TableMode" @create="openCreate" @import="onImportFile" @export="exportItems"
-                              @toggle-column="toggleColumn" @toggle-column-menu="toggleMenu">
+                              @print="printItems" @toggle-column="toggleColumn" @toggle-column-menu="toggleMenu">
           <template v-if="canFinalize || canReopen" #create-actions>
             <button class="btn btn-outline-success btn-sm" type="button" :disabled="finalizationBusy"
                     @click="finalizationOpen = true">

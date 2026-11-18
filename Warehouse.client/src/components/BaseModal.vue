@@ -29,7 +29,7 @@ const FOCUSABLE =
 
 const dialog = ref<HTMLElement | null>(null)
 const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`
-const { push, remove, isTop } = useModalStack()
+const { push, remove, isTop, zIndex } = useModalStack()
 let previouslyFocused: HTMLElement | null = null
 
 async function requestClose(): Promise<void> {
@@ -84,6 +84,7 @@ onBeforeUnmount(release)
     <template v-if="modelValue">
       <div class="modal show d-block base-modal__surface"
            :class="modalClass"
+           :style="{ zIndex }"
            tabindex="-1"
            role="dialog"
            aria-modal="true"
@@ -109,7 +110,8 @@ onBeforeUnmount(release)
           </div>
         </div>
       </div>
-      <div class="modal-backdrop show base-modal__backdrop"></div>
+      <div class="modal-backdrop show base-modal__backdrop"
+           :style="{ '--modal-backdrop-layer': zIndex - 10 }"></div>
     </template>
   </Teleport>
 </template>
@@ -125,6 +127,8 @@ onBeforeUnmount(release)
 }
 
 .base-modal__backdrop {
+  /* Mophy sets the backdrop z-index with !important. */
+  z-index: var(--modal-backdrop-layer) !important;
   animation: base-modal-backdrop-in 360ms ease-out both;
 }
 

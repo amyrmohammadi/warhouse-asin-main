@@ -52,7 +52,7 @@ internal sealed class CreateGoodsReceiptCommandValidator : AbstractValidator<Cre
             NormalizeRowText(item.InvoiceNumber),
             item.SupplierId?.ToString() ??
             $"new:{NormalizeRowText(item.SupplierTitle)}",
-            NormalizeRowText(item.ReceiptNumber) + ":" + NormalizeRowText(item.IssueNumber),
+            NormalizeRowText(item.ReceiptNumber) + ":" + NormalizeRowText(item.IssueNumber) + ":" + item.GoodsIssueItemId,
             item.Quantity,
             NormalizeRowText(item.RequestNumber),
             NormalizeRowText(item.Description)));

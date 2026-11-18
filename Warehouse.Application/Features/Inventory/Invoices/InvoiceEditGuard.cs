@@ -51,7 +51,8 @@ internal static class InvoiceEditGuard
                     !string.IsNullOrWhiteSpace(source.SupplierTitle))) ||
                 (updateInitial && (source.Quantity != item.Quantity || Normalize(source.RequestNumber) != item.RequestNumber ||
                     Normalize(source.Description) != item.Description ||
-                    Normalize(source.IssueNumber) != issues.FirstOrDefault(issue => issue.Id == item.GoodsIssueItemId)?.IssueNumber)))
+                    Normalize(source.IssueNumber) != issues.FirstOrDefault(issue => issue.Id == item.GoodsIssueItemId)?.IssueNumber ||
+                    (source.GoodsIssueItemId.HasValue && source.GoodsIssueItemId != item.GoodsIssueItemId))))
                 return false;
         }
         return true;

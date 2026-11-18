@@ -11,6 +11,7 @@ import SupplierSelect from '@/components/selectors/SupplierSelect.vue'
 import UnitSelect from '@/components/selectors/UnitSelect.vue'
 import type { UnitOfMeasure } from '@/services/unitsOfMeasure'
 import { entryFieldAttrs } from '@/utils/entryFocus'
+import { formatPersianNumber } from '@/utils/dateTime'
 
 import { useGoodsReceiptForm, type ConfirmOptions } from './useGoodsReceiptForm'
 import type { WarehouseOption } from './useGoodsReceiptOptions'
@@ -25,6 +26,7 @@ const emit = defineEmits<{ saved: [reason: 'created' | 'updated' | 'deleted'] }>
 const confirmDialog = ref<{ ask: (options: ConfirmOptions) => Promise<boolean> } | null>(null)
 
 const {
+  issuePickerOpen, issueCandidates, issuePickerTitle, chooseIssueItem, selectIssueRow,
   permissions, open, editingId, saving, formError, form, errors, rows, mode, hasLockedItems,
   setMode, addRow, removeRow, itemHasContent, isNewDeliverer, isNewProduct, isNewSupplier, hasInvoiceNumber,
   rowError, clearRowError, openCreate, openEdit, close, save, remove,
@@ -46,6 +48,27 @@ defineExpose({ openCreate, openEdit })
 
 <template>
   <ConfirmDialog ref="confirmDialog" />
+
+  <BaseModal :model-value="issuePickerOpen" :title="issuePickerTitle" size="lg"
+             @update:model-value="value => { if (!value) chooseIssueItem(null) }">
+    <p>ردیفی را که کالا از آن برگشت خورده انتخاب کنید.</p>
+    <div class="table-responsive">
+      <table class="table table-sm table-striped">
+        <thead><tr><th>ردیف خروج</th><th>مقدار خروج</th><th>شماره اموال</th><th>واحد تحویل‌گیرنده</th><th>توضیحات</th><th>انتخاب</th></tr></thead>
+        <tbody>
+          <tr v-for="candidate in issueCandidates" :key="candidate.id">
+            <td>{{ formatPersianNumber(candidate.rowNumber) }}</td>
+            <td>{{ formatPersianNumber(candidate.quantity) }}</td>
+            <td>{{ candidate.assetNumber || '—' }}</td>
+            <td>{{ candidate.deliveringUnit || '—' }}</td>
+            <td>{{ candidate.description || '—' }}</td>
+            <td><button type="button" class="btn btn-primary btn-sm" @click="chooseIssueItem(candidate.id)">انتخاب</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <template #footer><button type="button" class="btn btn-light" @click="chooseIssueItem(null)">انصراف</button></template>
+  </BaseModal>
 
   <BaseModal v-model="open" size="xl" persistent :busy="saving" modal-class="goods-receipt-modal"
              :title="editingId ? 'ویرایش ورود کالا' : 'ثبت ورود کالا'">
@@ -107,7 +130,7 @@ defineExpose({ openCreate, openEdit })
                 <th class="receipt-list-code-cell">کد کالا <span class="text-danger">*</span></th>
                 <th class="receipt-list-unit-cell">واحد <span class="text-danger">*</span></th>
                 <th class="receipt-list-quantity-cell">مقدار <span class="text-danger">*</span></th>
-                <th v-if="canReadWarehouse" class="receipt-list-warehouse-cell">انبار (اختیاری)</th>
+                <th v-if="canReadWarehouse" class="receipt-list-warehouse-cell">انبار <span class="text-danger">*</span></th>
                 <th v-if="canReadInvoiceStatus" class="receipt-list-invoice-status-cell">فاکتور</th>
                 <th v-if="canReadInvoiceNumber" class="receipt-list-invoice-number-cell">شماره فاکتور</th>
                 <th v-if="canReadCounterparty" class="receipt-list-supplier-cell">طرف حساب</th>
@@ -168,7 +191,7 @@ defineExpose({ openCreate, openEdit })
 
                 <td v-if="canReadWarehouse" class="receipt-list-warehouse-cell">
                   <select v-model="item.warehouseId" class="form-control form-control-sm"
-                          :class="{ 'is-invalid': rowError(item, 'warehouse') }" aria-label="انبار"
+                          :class="{ 'is-invalid': rowError(item, 'warehouse') }" aria-label="انبار" aria-required="true"
                           :disabled="saving || item.isLocked || (item.persisted ? !canEditWarehouse : !canInitialEntry)" @change="clearRowError(item, 'warehouse')">
                     <option value="" aria-label="بدون انتخاب"></option>
                     <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.title }}</option>
@@ -212,7 +235,12 @@ defineExpose({ openCreate, openEdit })
                 <td class="receipt-list-issue-number-cell">
                   <input v-model="item.issueNumber" class="form-control form-control-sm" type="text" maxlength="100"
                          aria-label="شماره خروج" :disabled="saving || item.isLocked || !canInitialEntry"
-                         :class="{ 'is-invalid': rowError(item, 'issueNumber') }" @input="clearRowError(item, 'issueNumber')" />
+                         :class="{ 'is-invalid': rowError(item, 'issueNumber') }" @input="item.goodsIssueItemId = null; clearRowError(item, 'issueNumber')" />
+                  <small v-if="rowError(item, 'issueNumber')" class="invalid-feedback d-block receipt-list-cell-error">{{ rowError(item, 'issueNumber') }}</small>
+                  <button v-if="item.issueNumber.trim() && canInitialEntry && !item.isLocked" type="button" class="btn btn-outline-primary btn-sm receipt-issue-picker-action"
+                          :title="item.goodsIssueItemId ? 'تغییر ردیف برگشت' : 'انتخاب ردیف برگشت'"
+                          :aria-label="item.goodsIssueItemId ? 'تغییر ردیف برگشت' : 'انتخاب ردیف برگشت'"
+                          :disabled="saving" @click="selectIssueRow(item)"><i class="las la-exchange-alt" aria-hidden="true"></i></button>
                 </td>
 
                 <td class="receipt-list-request-cell">
@@ -295,8 +323,8 @@ defineExpose({ openCreate, openEdit })
 
           <div class="receipt-item-details-row">
             <div v-if="canReadWarehouse" class="form-group mb-0">
-              <label>انبار (اختیاری)</label>
-              <select v-model="item.warehouseId" class="form-control" :class="{ 'is-invalid': rowError(item, 'warehouse') }"
+              <label>انبار <span class="text-danger">*</span></label>
+              <select v-model="item.warehouseId" class="form-control" :class="{ 'is-invalid': rowError(item, 'warehouse') }" aria-required="true"
                       :disabled="saving || item.isLocked || (item.persisted ? !canEditWarehouse : !canInitialEntry)" @change="clearRowError(item, 'warehouse')">
                 <option value="" aria-label="بدون انتخاب"></option>
                 <option v-for="warehouse in warehouses" :key="warehouse.id" :value="warehouse.id">{{ warehouse.title }}</option>
@@ -336,7 +364,12 @@ defineExpose({ openCreate, openEdit })
               <label>شماره خروج</label>
               <input v-model="item.issueNumber" class="form-control" type="text" maxlength="100"
                      :disabled="saving || item.isLocked || !canInitialEntry" :class="{ 'is-invalid': rowError(item, 'issueNumber') }"
-                     @input="clearRowError(item, 'issueNumber')" />
+                     @input="item.goodsIssueItemId = null; clearRowError(item, 'issueNumber')" />
+              <small v-if="rowError(item, 'issueNumber')" class="invalid-feedback d-block">{{ rowError(item, 'issueNumber') }}</small>
+              <button v-if="item.issueNumber.trim() && canInitialEntry && !item.isLocked" type="button" class="btn btn-outline-primary btn-sm receipt-issue-picker-action"
+                      :title="item.goodsIssueItemId ? 'تغییر ردیف برگشت' : 'انتخاب ردیف برگشت'"
+                      :aria-label="item.goodsIssueItemId ? 'تغییر ردیف برگشت' : 'انتخاب ردیف برگشت'"
+                      :disabled="saving" @click="selectIssueRow(item)"><i class="las la-exchange-alt" aria-hidden="true"></i></button>
             </div>
           </div>
 
@@ -365,6 +398,7 @@ defineExpose({ openCreate, openEdit })
     </form>
 
     <template #footer="{ close: requestClose }">
+      <div v-if="formError" class="text-danger mr-auto" role="alert">{{ formError }}</div>
       <button v-if="editingId && canInitialEntry" class="btn btn-outline-danger px-4" type="button" :disabled="saving || hasLockedItems" @click="remove">
         <i class="las la-trash ml-1" aria-hidden="true"></i>حذف ورودی
       </button>

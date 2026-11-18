@@ -187,6 +187,13 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
             var linkedIssues = new List<GoodsIssueItem?>();
             foreach (var pair in preparedItems.Zip(request.Items))
             {
+                var oldItem = matchedItems[linkedIssues.Count];
+                if (!updateInitial || oldItem?.Invoice?.IsLocked == true)
+                {
+                    linkedIssues.Add(oldItem?.GoodsIssueItemId is Guid oldIssueId
+                        ? await issueRepository.GetByIdAsync(oldIssueId, cancellationToken) : null);
+                    continue;
+                }
                 var number = pair.Second.IssueNumber?.Trim();
                 if (string.IsNullOrEmpty(number))
                 {
@@ -195,17 +202,25 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                 }
 
                 var matches = issueCandidates.Where(item =>
+                    item.IsReturnable &&
                     issueNumberById[item.GoodsIssueId] == number &&
                     (item.ProductId == pair.First.Product.ProductId ||
                      (item.ProductId == null && item.ProductCode == pair.First.Product.ProductCode))).ToArray();
-                if (matches.Length != 1)
+                var selectedId = pair.Second.GoodsIssueItemId;
+                // Older clients may omit the selection when editing an existing link.
+                if (!selectedId.HasValue && matches.Any(item => item.Id == oldItem?.GoodsIssueItemId))
+                    selectedId = oldItem!.GoodsIssueItemId;
+                var selected = selectedId.HasValue
+                    ? matches.SingleOrDefault(item => item.Id == selectedId.Value)
+                    : matches.Length == 1 ? matches[0] : null;
+                if (selected is null)
                 {
                     await unitOfWork.RollBackTransaction(cancellationToken);
                     return Result<GoodsReceiptSummary>.Error(matches.Length == 0
-                        ? $"برای شماره سند خروجی «{number}» ردیف کالای «{pair.First.Product.ProductTitle}» پیدا نشد."
-                        : $"برای شماره سند خروجی «{number}» چند ردیف از کالای «{pair.First.Product.ProductTitle}» وجود دارد؛ تطبیق یکتا نیست.");
+                        ? $"برای شماره سند خروجی «{number}» ردیف دارای تیک برگشت دارد از کالای «{pair.First.Product.ProductTitle}» پیدا نشد."
+                        : $"ردیف برگشت کالای «{pair.First.Product.ProductTitle}» در سند خروجی «{number}» را انتخاب کنید؛ انتخاب قبلی ممکن است دیگر معتبر نباشد.");
                 }
-                linkedIssues.Add(await issueRepository.GetByIdAsync(matches[0].Id, cancellationToken));
+                linkedIssues.Add(await issueRepository.GetByIdAsync(selected.Id, cancellationToken));
             }
 
             var affectedIssueIds = linkedIssues.Where(item => item is not null)
