@@ -40,4 +40,19 @@ public static class GoodsIssueExitReasonParser
 
     public static GoodsIssueExitReason FromLegacyText(string? value) =>
         TryFromText(value, out var reason) ? reason : GoodsIssueExitReason.Other;
+
+    public static string ToText(this GoodsIssueExitReason reason) => reason switch
+    {
+        GoodsIssueExitReason.Repair => "تعمیرات",
+        GoodsIssueExitReason.Sample => "نمونه",
+        GoodsIssueExitReason.Purchase => "خرید",
+        GoodsIssueExitReason.Sale => "فروش",
+        GoodsIssueExitReason.Services => "خدمات",
+        GoodsIssueExitReason.Consignment => "امانی",
+        GoodsIssueExitReason.Charge => "شارژ",
+        GoodsIssueExitReason.NotApproved => "عدم تأیید",
+        GoodsIssueExitReason.Other => "سایر",
+        _ => reason.ToString()
+    };
+
 }

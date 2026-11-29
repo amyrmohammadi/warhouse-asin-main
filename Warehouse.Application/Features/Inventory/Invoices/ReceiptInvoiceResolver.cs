@@ -17,23 +17,35 @@ internal static class ReceiptInvoiceResolver
         var repository = unitOfWork.Repository<Invoice>();
         var matches = await repository.ToListAsync(repository.Entities.Where(invoice =>
                 invoice.InvoiceNumber == number && invoice.SupplierId == supplierId &&
-                (invoice.ReceiptDate == receiptDate ||
-                 (invoice.ReceiptDate == null && !invoice.GoodsReceiptItems.Any())))
-            .OrderByDescending(invoice => invoice.ReceiptDate.HasValue).Take(1), token);
-        Invoice invoice;
-        if (matches.Count > 0)
+                (invoice.ReceiptDate == receiptDate || invoice.ReceiptDate == null))
+            .OrderByDescending(invoice => invoice.ReceiptDate.HasValue)
+            .ThenBy(invoice => invoice.CreatedAtUtc).ThenBy(invoice => invoice.Id), token);
+        foreach (var match in matches)
         {
-            var tracked = await repository.GetByIdAsync(matches[0].Id, token);
+            var tracked = await repository.GetByIdAsync(match.Id, token);
             if (tracked is null) return (null, "فاکتور انتخاب‌شده پیدا نشد.");
+            // A standalone invoice may already have been assigned a day earlier in
+            // this transaction; AsNoTracking queries still see its old stored value.
+            if (tracked.ReceiptDate.HasValue && tracked.ReceiptDate != receiptDate) continue;
+            if (tracked.ReceiptDate is null)
+            {
+                var items = unitOfWork.Repository<GoodsReceiptItem>();
+                var receiptIds = await items.ToListAsync(items.Entities
+                    .Where(item => item.InvoiceId == tracked.Id)
+                    .Select(item => item.GoodsReceiptId).Distinct(), token);
+                var receipts = unitOfWork.Repository<GoodsReceipt>();
+                var enteredDates = await receipts.ToListAsync(receipts.Entities
+                    .Where(receipt => receiptIds.Contains(receipt.Id))
+                    .Select(receipt => receipt.EnteredAtUtc), token);
+                if (enteredDates.Any(date => Invoice.GetReceiptDate(date) != receiptDate)) continue;
+            }
             if (tracked.IsLocked) return (null, Invoice.LockedMessage);
-            invoice = tracked;
-            if (invoice.ReceiptDate is null) invoice.AssignReceiptDate(receiptDate);
+            if (tracked.ReceiptDate is null) tracked.AssignReceiptDate(receiptDate);
+            cache[key] = tracked;
+            return (tracked, null);
         }
-        else
-        {
-            invoice = new Invoice(number, supplierId, receiptDate);
-            await repository.AddAsync(invoice, token);
-        }
+        var invoice = new Invoice(number, supplierId, receiptDate);
+        await repository.AddAsync(invoice, token);
         cache[key] = invoice;
         return (invoice, null);
     }

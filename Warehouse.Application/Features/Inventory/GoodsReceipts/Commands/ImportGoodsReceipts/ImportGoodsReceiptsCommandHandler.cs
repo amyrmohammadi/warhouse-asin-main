@@ -163,7 +163,7 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
                     if (row.InvoiceStatus == Domain.Enums.InvoiceStatus.HasInvoice)
                     {
                         var invoiceNumber = Invoice.NormalizeNumber(row.Source.InvoiceNumber);
-                        var receiptDate = Invoice.GetReceiptDate(row.Source.Date!.Value);
+                        var receiptDate = Invoice.GetReceiptDate(receipt.EnteredAtUtc);
 
                         // ReceiptInvoiceResolver خودش کلید سه‌گانه
                         // (شماره فاکتور، طرف حساب، تاریخ ورود) را می‌سازد و کش می‌کند.

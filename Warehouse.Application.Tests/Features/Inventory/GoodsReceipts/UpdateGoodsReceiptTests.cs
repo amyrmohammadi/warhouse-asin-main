@@ -10,6 +10,58 @@ namespace Warehouse.Application.Tests.Features.Inventory.GoodsReceipts;
 
 public sealed class UpdateGoodsReceiptTests
 {
+    [Theory]
+    [InlineData(true, 1, false, false)]
+    [InlineData(false, 1, false, false)]
+    [InlineData(true, 0, true, false)]
+    [InlineData(true, 0, false, true)]
+    public async Task Update_RegroupsInvoiceByActualReceiptDay_AndReusesExistingIdentity(
+        bool canEditInvoice, int dayDifference, bool legacyDay, bool incorrectInvoiceDay)
+    {
+        await using var context = new ApplicationTestContext();
+        var day = new DateTimeOffset(2026, 10, 19, 8, 0, 0, TimeSpan.Zero);
+        var warehouse = new StorageWarehouse("انبار", null);
+        var person = new Person("تحویل‌دهنده", "");
+        var unit = new UnitOfMeasure("عدد", null);
+        var product = new Product("کالا", "001", unit.Id, null);
+        var supplier = new Supplier("طرف حساب", null);
+        var oldInvoice = new Invoice("INV-1", supplier.Id,
+            legacyDay ? null : Invoice.GetReceiptDate(day).AddDays(incorrectInvoiceDay ? -1 : 0));
+        var target = legacyDay ? oldInvoice : new Invoice("INV-1", supplier.Id, Invoice.GetReceiptDate(day.AddDays(dayDifference)));
+        var invoiceData = new List<Invoice> { oldInvoice };
+        if (target != oldInvoice) invoiceData.Add(target);
+        foreach (var invoice in invoiceData)
+            typeof(Invoice).GetProperty(nameof(Invoice.Supplier))!.SetValue(invoice, supplier);
+        typeof(Product).GetProperty(nameof(Product.UnitOfMeasure))!.SetValue(product, unit);
+        var receipt = new GoodsReceipt(day, null, person.Id, "1");
+        typeof(GoodsReceipt).GetProperty(nameof(GoodsReceipt.Deliverer))!.SetValue(receipt, person);
+        receipt.AddItem(product.Id, warehouse.Id, InvoiceStatus.HasInvoice, oldInvoice, null, 1, null, null, 0);
+        var item = receipt.Items.Single();
+        typeof(GoodsReceiptItem).GetProperty(nameof(GoodsReceiptItem.Product))!.SetValue(item, product);
+        typeof(GoodsReceiptItem).GetProperty(nameof(GoodsReceiptItem.Warehouse))!.SetValue(item, warehouse);
+        Register(context, new MemoryRepository<StorageWarehouse>([warehouse]));
+        Register(context, new MemoryRepository<Person>([person]));
+        Register(context, new MemoryRepository<Product>([product]));
+        Register(context, new MemoryRepository<UnitOfMeasure>([unit]));
+        Register(context, new MemoryRepository<Supplier>([supplier]));
+        Register(context, new MemoryRepository<Invoice>(invoiceData));
+        Register(context, new MemoryRepository<GoodsReceipt>([receipt]));
+        Register(context, new MemoryRepository<GoodsReceiptItem>([item]));
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var values = new CreateGoodsReceiptCommand(day.AddDays(dayDifference), null, person.Id, null, "1",
+                [new CreateGoodsReceiptItem(product.Id, null, null, null, warehouse.Id, InvoiceStatus.HasInvoice,
+                    "INV-1", supplier.Id, null, null, 1, null, null, Id: item.Id)]);
+            var result = await context.Sender.Send(new UpdateGoodsReceiptCommand(receipt.Id, values,
+                true, canEditInvoice, true, receipt.ConcurrencyStamp));
+            Assert.True(result.IsSuccess, string.Join("; ", result.Messages));
+            Assert.Equal(target.Id, item.InvoiceId);
+            Assert.Equal(Invoice.GetReceiptDate(receipt.EnteredAtUtc), item.Invoice!.ReceiptDate);
+            Assert.Single(invoiceData);
+        }
+    }
+
     [Fact]
     public async Task ChangingLinkedReceiptProduct_IsRejectedEvenWhenTheIssueNumberIsClearedInTheSameSave()
     {

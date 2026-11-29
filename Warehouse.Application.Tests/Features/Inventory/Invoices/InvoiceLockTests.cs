@@ -21,6 +21,64 @@ namespace Warehouse.Application.Tests.Features.Inventory.Invoices;
 public sealed class InvoiceLockTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Create_SameDayNumberAndCounterparty_GroupAllRowsAndReceiptsIntoOneInvoice(bool legacyDay)
+    {
+        await using var fixture = new Fixture(InvoiceProcessingStatus.UnderReview);
+        if (legacyDay) typeof(Invoice).GetProperty(nameof(Invoice.ReceiptDate))!.SetValue(fixture.Invoice, null);
+        for (var page = 2; page <= 3; page++)
+        {
+            var values = fixture.Values() with
+                { PageNumber = page.ToString(), EnteredAtUtc = fixture.Receipt.EnteredAtUtc.AddHours(page) };
+            var first = values.Items.Single();
+            values = values with { Items = [first, first with { Quantity = 3, SupplierId = null, SupplierTitle = fixture.Supplier.Title }] };
+            var result = await fixture.Context.Sender.Send(values);
+            Assert.True(result.IsSuccess, string.Join("; ", result.Messages));
+            Assert.Single(fixture.Context.UnitOfWork.Repository<Invoice>().Entities);
+            Assert.All(fixture.Receipts.Entities.SelectMany(receipt => receipt.Items),
+                item => Assert.Equal(fixture.Invoice.Id, item.InvoiceId));
+        }
+        Assert.Equal(new DateOnly(2026, 10, 30), fixture.Invoice.ReceiptDate);
+        Assert.Equal(100, fixture.Invoice.Price);
+        Assert.Equal("شرح", fixture.Invoice.Description);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Import_GroupsInvoiceByTheSavedReceiptDay(bool samePage)
+    {
+        await using var fixture = new Fixture(InvoiceProcessingStatus.UnderReview);
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.AddWorksheet("ورود");
+        sheet.Cell(1, 1).Value = "ردیف";
+        for (var index = 0; index < 2; index++)
+        {
+            var row = index + 2;
+            sheet.Cell(row, 2).Value = index == 0 ? "2026/10/30" : "2026/10/31";
+            sheet.Cell(row, 4).Value = fixture.Product.Title;
+            sheet.Cell(row, 5).Value = fixture.Product.Code;
+            sheet.Cell(row, 6).Value = index + 2;
+            sheet.Cell(row, 7).Value = fixture.Unit.Title;
+            sheet.Cell(row, 9).Value = fixture.Person.FullName;
+            sheet.Cell(row, 10).Value = "دارد";
+            sheet.Cell(row, 11).Value = fixture.Invoice.InvoiceNumber;
+            sheet.Cell(row, 12).Value = fixture.Supplier.Title;
+            sheet.Cell(row, 14).Value = fixture.Warehouse.Title;
+            sheet.Cell(row, 15).Value = samePage || index == 0 ? "2" : "3";
+        }
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        var result = await fixture.Context.Sender.Send(new ImportGoodsReceiptsCommand("test.xlsx", stream.ToArray(), true, true));
+        Assert.True(result.IsSuccess, string.Join("; ", result.Messages));
+        Assert.Equal(2, result.Data!.ImportedItemCount);
+        Assert.Equal(samePage ? 1 : 2, fixture.Context.UnitOfWork.Repository<Invoice>().Entities.Count());
+        Assert.All(fixture.Receipts.Entities.AsEnumerable().SelectMany(receipt => receipt.Items.Select(item => (receipt, item))),
+            pair => Assert.Equal(Invoice.GetReceiptDate(pair.receipt.EnteredAtUtc), pair.item.Invoice!.ReceiptDate));
+    }
+
+    [Theory]
     [InlineData(InvoiceProcessingStatus.SentToFinance)]
     [InlineData(InvoiceProcessingStatus.FinanceApproved)]
     public async Task LockedInvoice_BlocksEveryInvoiceAndReceiptMutation(InvoiceProcessingStatus status)

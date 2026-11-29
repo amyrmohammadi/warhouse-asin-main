@@ -4,6 +4,7 @@ using System.Text;
 using System.Xml.Linq;
 using Warehouse.Application.Common.Interfaces;
 using Warehouse.Application.Common.Models.Inventory;
+using  Warehouse.Domain.Enums;
 
 namespace Warehouse.Infrastructure.Documents;
 
@@ -204,15 +205,19 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
             token.ThrowIfCancellationRequested();
             number++;
 
-            var destination = string.Join(" - ", new[] { item.ShippingLocationTitle, item.DestinationTitle }
+            var reason =  SingleLine(item.ExitReason.ToText());
+
+            var destination = string.Join(" - ", new[] { item.DestinationTitle,item.ShippingLocationTitle  }
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 .Select(value => SingleLine(value!)));
-            var leading = new[] {
-                    destination,
-                    string.IsNullOrWhiteSpace(item.AssetNumber) ? null : $"کد اموال : {item.AssetNumber}"
-                }.Where(value => !string.IsNullOrWhiteSpace(value))
-                .Select(value => SingleLine(value!))
-                .ToList();
+
+            // خط اول ستون توضیحات: علت خروج - مقصد خروج
+            var leading = new List<string>
+            {
+                $"علت خروج : {reason}  -  مقصد  : {destination}"
+            };
+            if (!string.IsNullOrWhiteSpace(item.AssetNumber))
+                leading.Add($"کد اموال : {SingleLine(item.AssetNumber)}");
 
             var quantity = PersianDigits(item.Quantity.ToString("0.###", CultureInfo.InvariantCulture).Replace('.', '/'))
                 + (string.IsNullOrWhiteSpace(item.ProductUnitOfMeasureTitle)
@@ -226,31 +231,41 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
             PrintRow? row = null;
             foreach (var fontSize in FontSizes)
             {
-                var chars = Math.Max(8, (int)(MaxCharsPerLine * 24.0 / fontSize));
-                var product = SplitText(item.ProductTitle ?? "", chars);
-                var notes = SplitText(item.Description ?? "", chars, leading);
+                var productChars = Math.Max(8, (int)(MaxProductCharsPerLine * 24.0 / fontSize));
+                var descriptionChars = Math.Max(16, (int)(MaxDescriptionCharsPerLine * 24.0 / fontSize));
 
-                var lines = Math.Max(1, new[] { product.Count, notes.Count, quantityLines }.Max());
+                // فقط برای تخمین تعداد خط‌ها (ارتفاع ردیف)
+                var productLineCount = SplitText(item.ProductTitle ?? "", productChars).Count;
+                var notesLineCount = SplitText(item.Description ?? "", descriptionChars, leading).Count;
+
+                var lines = Math.Max(1, new[] { productLineCount, notesLineCount, quantityLines }.Max());
                 var height = lines * fontSize * LineFactor + RowPadding;
 
+                // متن واقعی: فقط بین پاراگراف‌ها \n دارد، شکستن داخل پاراگراف با خود Excel است
                 row = new PrintRow(
                     PersianDigits(number.ToString(CultureInfo.InvariantCulture)),
-                    string.Join('\n', product),
-                    string.Join('\n', notes),
+                    JoinParagraphs(item.ProductTitle ?? ""),
+                    JoinParagraphs(item.Description ?? "", leading),
                     quantity,
                     returnDate,
                     fontSize,
                     height);
 
-                if (height <= budget) break; // جا شد، همین اندازه
+                if (height <= budget) break;
             }
+
             rows.Add(row!);
         }
         return rows;
     }
 
     private static string SingleLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
+    /// پاراگراف‌ها را با \n به هم وصل می‌کند و داخل هر پاراگراف را دست نمی‌زند
+    private static string JoinParagraphs(string text, IEnumerable<string>? leadingLines = null) =>
+        string.Join('\n', (leadingLines ?? [])
+            .Concat(text.Replace("\r", "").Split('\n'))
+            .Select(paragraph => paragraph.Trim())
+            .Where(paragraph => paragraph.Length > 0));
     /// متن را به خطوط حداکثر maxChars کاراکتری می‌شکند (بدون join کردن)
     private static List<string> SplitText(string text, int maxChars, IEnumerable<string>? leadingLines = null)
     {
@@ -480,12 +495,12 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
         if (existing is not null) return existing;
 
         var rowNumber = int.Parse(new string(address.Where(char.IsDigit).ToArray()), CultureInfo.InvariantCulture);
-        
+
         var sheetData = sheet.Root!.Element(Main + "sheetData")!;
-        
+
         var row = sheetData
             .Elements(Main + "row").FirstOrDefault(element => (int?)element.Attribute("r") == rowNumber);
-        
+
         if (row is null)
         {
             row = new XElement(Main + "row", new XAttribute("r", rowNumber));
@@ -543,7 +558,7 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
         xml.Save(output, SaveOptions.DisableFormatting);
         return output.ToArray();
     }
-    
+
     private static void AddContentType(XDocument types, string path, string contentType) =>
         types.Root!.Add(new XElement(types.Root.Name.Namespace + "Override",
             new XAttribute("PartName", path), new XAttribute("ContentType", contentType)));
@@ -565,7 +580,8 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
     private enum RowBorder { None, Left, Right }
 
     private const int FirstDataRow = 9;
-    private const int MaxCharsPerLine = 32;   // تعداد کاراکتر هر خط با فونت ۲۴؛ با عرض ستون‌ها تنظیم شود
+    private const int MaxProductCharsPerLine = 32;      // تعداد کاراکتر هر خط ستون کالا با فونت ۲۴؛ با عرض ستون‌ها تنظیم شود
+    private const int MaxDescriptionCharsPerLine = 70;  // تعداد کاراکتر هر خط ستون توضیحات با فونت ۲۴؛ با آزمایش تنظیم شود
     private const double LineFactor = 1.15;   // ارتفاع هر خط نسبت به اندازه‌ی فونت
     private const double RowPadding = 25.0;
     private static readonly string[] DataColumns = ["A", "B", "D", "E", "F"];

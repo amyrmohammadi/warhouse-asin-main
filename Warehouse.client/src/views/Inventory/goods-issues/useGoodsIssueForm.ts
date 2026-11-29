@@ -346,7 +346,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
     if (!items.length) errors.set('rows', 'حداقل یک ردیف کالا اضافه کنید.')
     if (items.length > 100) errors.set('rows', 'در هر سند حداکثر ۱۰۰ ردیف قابل ثبت است.')
 
-    const issuedAt = form.issuedAtLocal ? new Date(form.issuedAtLocal) : null
+    const issuedAt = form.issuedAtLocal ? new Date(`${form.issuedAtLocal.slice(0, 10)}T00:00:00`) : null
     for (const item of items) {
       const set = (field: ItemField, message: string) => errors.setRow(item.key, field, message)
       if (!item.productCode.trim()) set('code', 'کد کالا الزامی است.')
