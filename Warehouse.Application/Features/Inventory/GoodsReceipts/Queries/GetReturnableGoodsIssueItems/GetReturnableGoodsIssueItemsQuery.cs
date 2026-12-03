@@ -33,7 +33,7 @@ internal sealed class GetReturnableGoodsIssueItemsQueryHandler(IUnitOfWork<Guid>
         var number = request.IssueNumber.Trim();
         var code = request.ProductCode?.Trim();
         var items = await repository.ToListAsync(repository.Entities.Where(item =>
-                item.GoodsIssue.IssueNumber == number && item.IsReturnable &&
+                item.GoodsIssue.IssueNumber == number &&
                 ((request.ProductId.HasValue && item.ProductId == request.ProductId) ||
                  (!request.ProductId.HasValue && item.Product != null && item.Product.Code == code) ||
                  (item.ProductId == null && code != null && item.ProductCode == code)))

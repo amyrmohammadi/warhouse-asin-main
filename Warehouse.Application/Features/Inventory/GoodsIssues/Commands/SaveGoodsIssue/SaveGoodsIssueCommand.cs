@@ -57,6 +57,7 @@ internal sealed class SaveGoodsIssueCommandHandler
                 existingIssue = await issueRepository.GetByIdAsync(request.Id.Value, cancellationToken);
                 if (existingIssue is null)
                     return Result<GoodsIssueSummary>.Error("سند خروج کالا پیدا نشد.");
+                if (existingIssue.IsFinalized) return Result<GoodsIssueSummary>.Error("سند خروج تأیید نهایی شده است؛ ابتدا آن را از تأیید نهایی خارج کنید.");
                 if (!request.ConcurrencyStamp.HasValue ||
                     request.ConcurrencyStamp.Value != existingIssue.ConcurrencyStamp)
                     return Result<GoodsIssueSummary>.Error(ConcurrencyMessages.Conflict);

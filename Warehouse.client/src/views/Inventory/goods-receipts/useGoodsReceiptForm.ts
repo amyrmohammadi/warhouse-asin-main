@@ -129,7 +129,7 @@ export function useGoodsReceiptForm(deps: Dependencies) {
   async function resolveIssueItem(item: FormItem, signal: AbortSignal, forceSelection = false): Promise<boolean> {
     if (!item.issueNumber.trim()) { item.goodsIssueItemId = null; return true }
     const candidates = await getReturnableGoodsIssueItems(item.issueNumber.trim(), item.productId, item.productCode, signal)
-    if (!candidates.length) throw new Error(`در سند خروج «${item.issueNumber}» ردیف دارای تیک برگشت دارد برای «${item.productText}» پیدا نشد.`)
+    if (!candidates.length) throw new Error(`در سند خروج «${item.issueNumber}» ردیف برای «${item.productText}» پیدا نشد.`)
     if (!forceSelection && candidates.length === 1) { item.goodsIssueItemId = candidates[0]!.id; return true }
     if (!forceSelection && candidates.some(candidate => candidate.id === item.goodsIssueItemId)) return true
     issueCandidates.value = candidates

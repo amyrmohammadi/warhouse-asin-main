@@ -47,12 +47,7 @@ internal sealed class SaveGoodsIssueCommandValidator : AbstractValidator<SaveGoo
             item.RuleFor(value => value.DeliveringUnit)
                 .MaximumLength(200);
         });
-        RuleForEach(command => command.Items)
-            .Must((command, item) => !item.ReturnAtUtc.HasValue ||
-                Warehouse.Domain.Entities.Invoice.GetReceiptDate(item.ReturnAtUtc.Value) >=
-                Warehouse.Domain.Entities.Invoice.GetReceiptDate(command.IssuedAtUtc))
-            .WithMessage("تاریخ عودت نمی‌تواند قبل از تاریخ خروج باشد.");
-        RuleFor(command => command.Items)
+RuleFor(command => command.Items)
             .Must(items => items.Where(item => item.Id.HasValue).Select(item => item.Id).Distinct().Count() ==
                            items.Count(item => item.Id.HasValue)).WithMessage("ردیف تکراری در سند خروج وجود دارد.");
     }

@@ -204,6 +204,7 @@ export function useGoodsIssueForm(deps: Dependencies) {
     const controller = channel.begin()
     try {
       const issue = await getGoodsIssue(id, controller.signal)
+      if (issue.isFinalized) { toast.error("سند خروج تأیید نهایی شده است؛ ابتدا آن را از تأیید نهایی خارج کنید."); return }
       reset()
       editingId.value = id
       concurrencyStamp.value = issue.concurrencyStamp
@@ -346,7 +347,6 @@ export function useGoodsIssueForm(deps: Dependencies) {
     if (!items.length) errors.set('rows', 'حداقل یک ردیف کالا اضافه کنید.')
     if (items.length > 100) errors.set('rows', 'در هر سند حداکثر ۱۰۰ ردیف قابل ثبت است.')
 
-    const issuedAt = form.issuedAtLocal ? new Date(`${form.issuedAtLocal.slice(0, 10)}T00:00:00`) : null
     for (const item of items) {
       const set = (field: ItemField, message: string) => errors.setRow(item.key, field, message)
       if (!item.productCode.trim()) set('code', 'کد کالا الزامی است.')
@@ -361,8 +361,6 @@ export function useGoodsIssueForm(deps: Dependencies) {
       if (!item.destinationTitle.trim()) set('destination', 'مقصد الزامی است.')
       else if (isNewDestination(item) && !permissions.canManageMasterData)
         set('destination', 'مقصد را از فهرست انتخاب کنید.')
-      if (issuedAt && item.isReturnable && item.returnAtLocal && new Date(`${item.returnAtLocal}T00:00:00`) < issuedAt)
-        set('returnAtLocal', 'تاریخ عودت نمی‌تواند قبل از تاریخ خروج باشد.')
     }
     return !errors.hasAny()
   }

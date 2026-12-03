@@ -202,11 +202,43 @@ internal sealed class AuditTrailService(
             entries);
     }
 
+    public async Task<GoodsReceiptItemHistoryResult?> GetGoodsIssueHistoryAsync(Guid issueId, CancellationToken cancellationToken = default)
+    {
+        var issue = await dbContext.GoodsIssues.AsNoTracking().SingleOrDefaultAsync(row => row.Id == issueId, cancellationToken);
+        if (issue is null) return null;
+        var issueKey = issueId.ToString();
+        var ids = await dbContext.GoodsIssueItems.AsNoTracking().Where(row => row.GoodsIssueId == issueId).Select(row => row.Id).ToArrayAsync(cancellationToken);
+        var historicalKeys = await dbContext.AuditTrails.AsNoTracking().Where(row => row.TableName == "GoodsIssueItems" &&
+            ((row.NewValues != null && row.NewValues.Contains(issueKey)) || (row.OldValues != null && row.OldValues.Contains(issueKey))))
+            .Select(row => row.PrimaryKey).ToArrayAsync(cancellationToken);
+        var keys = historicalKeys.Select(key => ParseValues(key).GetValueOrDefault("Id").ToString()).Concat(ids.Select(id => id.ToString())).Where(key => !string.IsNullOrWhiteSpace(key)).Distinct().ToArray();
+        var rows = await (from audit in dbContext.AuditTrails.AsNoTracking()
+            join user in dbContext.Users.AsNoTracking() on audit.UserId equals (Guid?)user.Id into users
+            from user in users.DefaultIfEmpty()
+            where (audit.TableName == "GoodsIssues" && audit.PrimaryKey.Contains(issueKey)) ||
+                  (audit.TableName == "GoodsIssueItems" && keys.Any(key => audit.PrimaryKey.Contains(key)))
+            orderby audit.OccurredAtUtc descending, audit.Id descending
+            select new AuditTrailQueryRow { Audit = audit, UserFullName = audit.UserId == null ? SystemActorName : user != null ? user.FullName ?? MissingFullName : MissingFullName }).ToArrayAsync(cancellationToken);
+        var parsed = rows.Select(row => new ParsedAuditRow(row, ParseValues(row.Audit.OldValues), ParseValues(row.Audit.NewValues))).ToArray();
+        var productIds = ExtractIds(parsed, "ProductId").ToArray();
+        var warehouseIds = ExtractIds(parsed, "WarehouseId").ToArray();
+        var supplierIds = ExtractIds(parsed, "ShippingLocationId").ToArray();
+        var destinationIds = ExtractIds(parsed, "DestinationId").ToArray();
+        var personIds = ExtractIds(parsed, "IssuerId").ToArray();
+        var lookups = new HistoryLookups(
+            await dbContext.Products.AsNoTracking().Where(row => productIds.Contains(row.Id)).ToDictionaryAsync(row => row.Id, row => row.Title, cancellationToken),
+            await dbContext.Warehouses.AsNoTracking().Where(row => warehouseIds.Contains(row.Id)).ToDictionaryAsync(row => row.Id, row => row.Title, cancellationToken),
+            await dbContext.Suppliers.AsNoTracking().Where(row => supplierIds.Contains(row.Id)).ToDictionaryAsync(row => row.Id, row => row.Title, cancellationToken),
+            await dbContext.GoodsIssueDestinations.AsNoTracking().Where(row => destinationIds.Contains(row.Id)).ToDictionaryAsync(row => row.Id, row => row.Title, cancellationToken),
+            await dbContext.People.AsNoTracking().Where(row => personIds.Contains(row.Id)).ToDictionaryAsync(row => row.Id, row => row.FullName, cancellationToken));
+        return new GoodsReceiptItemHistoryResult(issue.Id, $"سند خروج {issue.IssueNumber}", parsed.Select(row => ToHistoryEntry(row, lookups)).Where(row => row.Changes.Count > 0).ToArray());
+    }
+
     private static EntityHistoryEntry ToHistoryEntry(
         ParsedAuditRow row,
         HistoryLookups lookups)
     {
-        var definitions = row.Row.Audit.TableName == "GoodsReceipts"
+        var definitions = row.Row.Audit.TableName == "GoodsIssues" ? IssueFields : row.Row.Audit.TableName == "GoodsIssueItems" ? IssueItemFields : row.Row.Audit.TableName == "GoodsReceipts"
             ? ReceiptFields
             : ReceiptItemFields;
         var changes = definitions
@@ -228,7 +260,7 @@ internal sealed class AuditTrailService(
                 AuditAction.Delete => "حذف",
                 _ => row.Row.Audit.Action.ToString()
             },
-            row.Row.Audit.TableName == "GoodsReceipts" ? "اطلاعات سند ورود" : "اطلاعات کالا",
+            row.Row.Audit.TableName == "GoodsIssues" ? "اطلاعات سند خروج" : row.Row.Audit.TableName == "GoodsReceipts" ? "اطلاعات سند ورود" : "اطلاعات کالا",
             row.Row.UserFullName == SystemActorName ? "سیستم" : row.Row.UserFullName,
             row.Row.Audit.OccurredAtUtc,
             changes);
@@ -254,6 +286,9 @@ internal sealed class AuditTrailService(
                 "WarehouseId" => lookups.Warehouses.GetValueOrDefault(id, "انبار حذف‌شده"),
                 "SupplierId" => lookups.Suppliers.GetValueOrDefault(id, "طرف حساب حذف‌شده"),
                 "InvoiceId" => lookups.Invoices.GetValueOrDefault(id, "فاکتور حذف‌شده"),
+                "IssuerId" => lookups.People.GetValueOrDefault(id, "خارج‌کننده حذف‌شده"),
+                "ShippingLocationId" => lookups.Suppliers.GetValueOrDefault(id, "مکان ارسال حذف‌شده"),
+                "DestinationId" => lookups.Invoices.GetValueOrDefault(id, "مقصد حذف‌شده"),
                 "DelivererId" => lookups.People.GetValueOrDefault(id, "تحویل‌دهنده حذف‌شده"),
                 _ => raw
             };
@@ -269,12 +304,13 @@ internal sealed class AuditTrailService(
             };
         }
 
-        if (propertyName == "EnteredAtUtc" &&
+        if ((propertyName is "EnteredAtUtc" or "IssuedAtUtc" or "ReturnAtUtc") &&
             DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date))
         {
             return date.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.GetCultureInfo("fa-IR"));
         }
 
+        if (propertyName is "IsFinalized" or "IsReturnable") return raw is "true" or "True" ? "بله" : "خیر";
         return raw;
     }
 
@@ -318,6 +354,8 @@ internal sealed class AuditTrailService(
         new("ReceiptNumber", "شماره رسید")
     ];
 
+    private static readonly HistoryField[] IssueFields = [new("IssueNumber", "شماره خروج"), new("IssuedAtUtc", "تاریخ خروج"), new("IssuerId", "خارج‌کننده"), new("Description", "توضیحات سند"), new("IsFinalized", "تأیید نهایی")];
+    private static readonly HistoryField[] IssueItemFields = [new("ProductId", "کالا"), new("ProductCode", "کد کالا"), new("Quantity", "مقدار"), new("WarehouseId", "انبار"), new("AssetNumber", "شماره اموال"), new("DestinationId", "مقصد"), new("ShippingLocationId", "مکان ارسال"), new("ExitReason", "علت خروج"), new("IsReturnable", "برگشت دارد"), new("ReturnAtUtc", "تاریخ عودت"), new("DeliveringUnit", "واحد تحویل‌دهنده"), new("Description", "توضیحات کالا"), new("SortOrder", "ترتیب ردیف")];
     private static readonly HistoryField[] ReceiptFields =
     [
         new("EnteredAtUtc", "تاریخ ورود"),

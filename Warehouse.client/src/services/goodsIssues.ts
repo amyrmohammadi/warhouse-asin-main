@@ -2,6 +2,10 @@ import type { ApiResult } from '@/services/auth'
 import { expireSession, getSession } from '@/services/auth'
 import type { DateFilterValue, NumericFilterValue, TextFilterValue } from '@/types/dataTableFilters'
 
+export function getGoodsIssueHistory(id: string, signal?: AbortSignal): Promise<import('./goodsReceipts').GoodsReceiptItemHistory> {
+  return request('/endpoint/inventory/goods-issues/' + encodeURIComponent(id) + '/history', { signal }, 'دریافت تاریخچه خروج کالا انجام نشد.')
+}
+
 export type GoodsIssueExitReason =
   | 'Sample'
   | 'Purchase'

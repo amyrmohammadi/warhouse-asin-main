@@ -206,7 +206,7 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                 }
 
                 var matches = issueCandidates.Where(item =>
-                    item.IsReturnable &&
+
                     issueNumberById[item.GoodsIssueId] == number &&
                     (item.ProductId == pair.First.Product.ProductId ||
                      (item.ProductId == null && item.ProductCode == pair.First.Product.ProductCode))).ToArray();
@@ -221,7 +221,7 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                 {
                     await unitOfWork.RollBackTransaction(cancellationToken);
                     return Result<GoodsReceiptSummary>.Error(matches.Length == 0
-                        ? $"برای شماره سند خروجی «{number}» ردیف دارای تیک برگشت دارد از کالای «{pair.First.Product.ProductTitle}» پیدا نشد."
+                        ? $"برای شماره سند خروجی «{number}» ردیف از کالای «{pair.First.Product.ProductTitle}» پیدا نشد."
                         : $"ردیف برگشت کالای «{pair.First.Product.ProductTitle}» در سند خروجی «{number}» را انتخاب کنید؛ انتخاب قبلی ممکن است دیگر معتبر نباشد.");
                 }
                 linkedIssues.Add(await issueRepository.GetByIdAsync(selected.Id, cancellationToken));
@@ -320,7 +320,7 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                             ? [request.EnteredAtUtc] : []);
                     var returnAtUtc = dates.Any() ? dates.Max() : (DateTimeOffset?)null;
                     if (issue!.ReturnAtUtc != returnAtUtc &&
-                        !await GoodsIssues.GoodsIssueEditGuard.CanChangeItemAsync(unitOfWork, issue, cancellationToken))
+                        !await GoodsIssues.GoodsIssueEditGuard.CanSynchronizeReturnAsync(unitOfWork, issue, cancellationToken))
                     {
                         await unitOfWork.RollBackTransaction(cancellationToken);
                         return Result<GoodsReceiptSummary>.Error(Common.Concurrency.ConcurrencyMessages.Conflict);

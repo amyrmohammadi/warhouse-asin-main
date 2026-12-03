@@ -5,6 +5,8 @@ import DataTable from 'datatables.net-vue3'
 import DatePicker from 'vue3-persian-datetime-picker'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import BaseModal from '@/components/BaseModal.vue'
+import EntityHistoryModal from '@/components/EntityHistoryModal.vue'
+import type { EntityHistoryEntry } from '@/services/goodsReceipts'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 import { highlightTableText } from '@/components/UseTableHighlight'
@@ -21,6 +23,7 @@ import { isAbortError, useRequestChannel } from '@/composables/useRequestChannel
 import { useUnauthorizedRedirect } from '@/composables/useUnauthorizedRedirect'
 import type { GoodsIssueDestinationOption } from '@/services/goodsIssueDestinations'
 import {
+  getGoodsIssueHistory,
   setGoodsIssueFinalization,
   exportGoodsIssueItems,
   getGoodsIssues,
@@ -479,10 +482,30 @@ async function exportItems(): Promise<void> {
 onBeforeUnmount(() => {
   if (highlightFrame !== null) cancelAnimationFrame(highlightFrame)
 })
+const historyOpen = ref(false)
+const historyLoading = ref(false)
+const historyError = ref('')
+const historyTitle = ref('')
+const historyEntries = ref<EntityHistoryEntry[]>([])
+const historyChannel = useRequestChannel()
+async function openHistory(row: GoodsIssue | GoodsIssueItemRow): Promise<void> {
+  const controller = historyChannel.begin()
+  historyOpen.value = true; historyLoading.value = true; historyError.value = ''; historyEntries.value = []
+  historyTitle.value = row.issueNumber
+  try {
+    const history = await getGoodsIssueHistory('goodsIssueId' in row ? row.goodsIssueId : row.id, controller.signal)
+    if (!historyChannel.isCurrent(controller)) return
+    historyTitle.value = history.itemTitle; historyEntries.value = history.entries
+  } catch (error) {
+    if (!isAbortError(error) && historyChannel.isCurrent(controller) && !await handleUnauthorized(error)) historyError.value = error instanceof Error ? error.message : 'دریافت تاریخچه انجام نشد.'
+  } finally { if (historyChannel.isCurrent(controller)) { historyChannel.end(controller); historyLoading.value = false } }
+}
+function closeHistory(): void { historyChannel.abort(); historyOpen.value = false; historyLoading.value = false }
 </script>
 
 <template>
   <ConfirmDialog ref="confirmation" />
+  <EntityHistoryModal :open="historyOpen" :title="historyTitle" :loading="historyLoading" :error="historyError" :entries="historyEntries" @close="closeHistory" />
   <BaseModal v-model="finalizationOpen" title="تأیید نهایی اسناد یک روز" :busy="finalizationBusy" initial-focus=".close">
     <label>روز خروج</label>
     <DatePicker v-model="finalizationDay" type="date" format="YYYY-MM-DD"
@@ -661,11 +684,12 @@ onBeforeUnmount(() => {
                         class="spinner-border spinner-border-sm" aria-hidden="true"></span>
                   <i v-else class="las la-print" aria-hidden="true"></i>
                 </button>
+                <button class="btn users-table__role-action" type="button" title="تاریخچه تغییرات سند خروج" aria-label="تاریخچه تغییرات سند خروج" :disabled="historyLoading" @click="openHistory(rowData)"><i class="las la-history" aria-hidden="true"></i></button>
                 <button v-if="canUpdate" class="btn users-table__role-action" type="button" title="ویرایش سند"
-                        aria-label="ویرایش سند" :disabled="finalizationBusy || editLoading || deletingId !== null"
+                        aria-label="ویرایش سند" :disabled="rowData.isFinalized || finalizationBusy || editLoading || deletingId !== null"
                         @click="openEdit(rowData)"><i class="las la-edit" aria-hidden="true"></i></button>
                 <button v-if="canDelete" class="btn users-table__role-action text-danger" type="button" title="حذف سند"
-                        aria-label="حذف سند" :disabled="finalizationBusy || editLoading || deletingId !== null"
+                        aria-label="حذف سند" :disabled="rowData.isFinalized || finalizationBusy || editLoading || deletingId !== null"
                         @click="removeDocument(rowData)"><span v-if="deletingId === ('goodsIssueId' in rowData ? rowData.goodsIssueId : rowData.id)"
                         class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="las la-trash" aria-hidden="true"></i></button>
               </div>

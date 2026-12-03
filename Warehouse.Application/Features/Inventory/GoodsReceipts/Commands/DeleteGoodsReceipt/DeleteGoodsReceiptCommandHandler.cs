@@ -40,7 +40,7 @@ internal sealed class DeleteGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                     .GetByIdAsync(issueId, cancellationToken);
                 var returnAtUtc = remaining.Count > 0 ? remaining.Max() : (DateTimeOffset?)null;
                 if (issueItem is not null && issueItem.ReturnAtUtc != returnAtUtc &&
-                    !await GoodsIssues.GoodsIssueEditGuard.CanChangeItemAsync(unitOfWork, issueItem, cancellationToken))
+                    !await GoodsIssues.GoodsIssueEditGuard.CanSynchronizeReturnAsync(unitOfWork, issueItem, cancellationToken))
                 {
                     await unitOfWork.RollBackTransaction(cancellationToken);
                     return Result.Error(Common.Concurrency.ConcurrencyMessages.Conflict);

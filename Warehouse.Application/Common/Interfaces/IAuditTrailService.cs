@@ -8,6 +8,8 @@ public interface IAuditTrailService
         GetAuditTrailsRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<GoodsReceiptItemHistoryResult?> GetGoodsIssueHistoryAsync(Guid issueId, CancellationToken cancellationToken = default);
+
     Task<GoodsReceiptItemHistoryResult?> GetGoodsReceiptItemHistoryAsync(
         Guid itemId,
         CancellationToken cancellationToken = default);

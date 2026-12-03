@@ -16,6 +16,7 @@ internal sealed class DeleteGoodsIssueCommandHandler(IUnitOfWork<Guid> unitOfWor
         var repository = unitOfWork.Repository<GoodsIssue>();
         var issue = await repository.GetByIdAsync(request.Id, cancellationToken);
         if (issue is null) return Result.Error("سند خروج کالا پیدا نشد.");
+        if (issue.IsFinalized) return Result.Error("سند خروج تأیید نهایی شده است؛ ابتدا آن را از تأیید نهایی خارج کنید.");
         await unitOfWork.BeginSerializableTransaction(cancellationToken);
         try
         {

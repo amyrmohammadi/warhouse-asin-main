@@ -29,6 +29,14 @@ public sealed class GoodsIssuesController(
     ISender sender,
     IAuthorizationService authorizationService) : ControllerBase
 {
+    [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesRead)]
+    [HttpGet("{id:guid}/history")]
+    public async Task<IActionResult> GetHistory(Guid id, [FromServices] IAuditTrailService audit, CancellationToken cancellationToken)
+    {
+        var history = await audit.GetGoodsIssueHistoryAsync(id, cancellationToken);
+        return history is null ? NotFound(Result<Warehouse.Application.Common.Models.Auditing.GoodsReceiptItemHistoryResult>.Error("سند خروج پیدا نشد.")) : Ok(Result<Warehouse.Application.Common.Models.Auditing.GoodsReceiptItemHistoryResult>.Success(history));
+    }
+
     private const int ExportBatchSize = 100;
 
     [Authorize(Policy = PermissionPolicyNames.Inventory.GoodsIssuesRead)]
