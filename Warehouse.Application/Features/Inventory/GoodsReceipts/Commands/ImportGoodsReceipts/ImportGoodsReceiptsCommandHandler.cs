@@ -80,7 +80,7 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
         var importedReceipts = 0;
         var importedItems = 0;
 
-        // کش فاکتورها — کلید سه‌گانه (شماره فاکتور، طرف حساب، تاریخ ورود)
+        // کش فاکتورها — کلید دوگانه (شماره فاکتور، طرف حساب)
         // توسط ReceiptInvoiceResolver ساخته می‌شود و بین همه ردیف‌ها و گروه‌ها مشترک است.
         var invoicesByKey = new Dictionary<string, Invoice>(StringComparer.Ordinal);
 
@@ -163,17 +163,15 @@ internal sealed class ImportGoodsReceiptsCommandHandler(
                     if (row.InvoiceStatus == Domain.Enums.InvoiceStatus.HasInvoice)
                     {
                         var invoiceNumber = Invoice.NormalizeNumber(row.Source.InvoiceNumber);
-                        var receiptDate = Invoice.GetReceiptDate(receipt.EnteredAtUtc);
 
-                        // ReceiptInvoiceResolver خودش کلید سه‌گانه
-                        // (شماره فاکتور، طرف حساب، تاریخ ورود) را می‌سازد و کش می‌کند.
-                        // ردیف‌های با این سه مقدار یکسان، همان Invoice را برمی‌گردانند.
+                        // ReceiptInvoiceResolver خودش کلید دوگانه
+                        // (شماره فاکتور، طرف حساب) را می‌سازد و کش می‌کند.
+                        // ردیف‌های با این دو مقدار یکسان، همان Invoice را برمی‌گردانند.
                         // طرف حساب این ردیف روی خود Invoice می‌نشیند (نه روی آیتم).
                         var resolved = await Invoices.ReceiptInvoiceResolver.ResolveAsync(
                             unitOfWork,
                             invoiceNumber,
                             row.SupplierId,
-                            receiptDate,
                             invoicesByKey,
                             token);
 

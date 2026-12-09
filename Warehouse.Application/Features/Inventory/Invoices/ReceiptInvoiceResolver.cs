@@ -5,46 +5,31 @@ namespace Warehouse.Application.Features.Inventory.Invoices;
 
 internal static class ReceiptInvoiceResolver
 {
-    private static string Key(string number, Guid? supplierId, DateOnly? receiptDate) =>
-        $"{number.ToUpperInvariant()}\u001F{supplierId?.ToString("D") ?? "-"}\u001F{receiptDate:yyyy-MM-dd}";
+    private static string Key(string number, Guid? supplierId) =>
+        $"{number.ToUpperInvariant()}\u001F{supplierId?.ToString("D") ?? "-"}";
 
     public static async Task<(Invoice? Invoice, string? Error)> ResolveAsync(
-        IUnitOfWork<Guid> unitOfWork, string number, Guid? supplierId, DateOnly receiptDate,
+        IUnitOfWork<Guid> unitOfWork, string number, Guid? supplierId,
         IDictionary<string, Invoice> cache, CancellationToken token)
     {
-        var key = Key(number, supplierId, receiptDate);
+        var key = Key(number, supplierId);
         if (cache.TryGetValue(key, out var cached)) return (cached, null);
         var repository = unitOfWork.Repository<Invoice>();
         var matches = await repository.ToListAsync(repository.Entities.Where(invoice =>
                 invoice.InvoiceNumber == number && invoice.SupplierId == supplierId &&
-                (invoice.ReceiptDate == receiptDate || invoice.ReceiptDate == null))
-            .OrderByDescending(invoice => invoice.ReceiptDate.HasValue)
-            .ThenBy(invoice => invoice.CreatedAtUtc).ThenBy(invoice => invoice.Id), token);
-        foreach (var match in matches)
+                invoice.ProcessingStatus == Domain.Enums.InvoiceProcessingStatus.UnderReview)
+            .OrderBy(invoice => invoice.CreatedAtUtc).ThenBy(invoice => invoice.Id).Take(1), token);
+        if (matches.Count > 0)
         {
-            var tracked = await repository.GetByIdAsync(match.Id, token);
+            var tracked = await repository.GetByIdAsync(matches[0].Id, token);
             if (tracked is null) return (null, "فاکتور انتخاب‌شده پیدا نشد.");
-            // A standalone invoice may already have been assigned a day earlier in
-            // this transaction; AsNoTracking queries still see its old stored value.
-            if (tracked.ReceiptDate.HasValue && tracked.ReceiptDate != receiptDate) continue;
-            if (tracked.ReceiptDate is null)
-            {
-                var items = unitOfWork.Repository<GoodsReceiptItem>();
-                var receiptIds = await items.ToListAsync(items.Entities
-                    .Where(item => item.InvoiceId == tracked.Id)
-                    .Select(item => item.GoodsReceiptId).Distinct(), token);
-                var receipts = unitOfWork.Repository<GoodsReceipt>();
-                var enteredDates = await receipts.ToListAsync(receipts.Entities
-                    .Where(receipt => receiptIds.Contains(receipt.Id))
-                    .Select(receipt => receipt.EnteredAtUtc), token);
-                if (enteredDates.Any(date => Invoice.GetReceiptDate(date) != receiptDate)) continue;
-            }
             if (tracked.IsLocked) return (null, Invoice.LockedMessage);
-            if (tracked.ReceiptDate is null) tracked.AssignReceiptDate(receiptDate);
             cache[key] = tracked;
             return (tracked, null);
         }
-        var invoice = new Invoice(number, supplierId, receiptDate);
+        // Receipt date is no longer an invoice identity. A closed invoice must not
+        // prevent creation of a new open invoice with the same number and supplier.
+        var invoice = new Invoice(number, supplierId);
         await repository.AddAsync(invoice, token);
         cache[key] = invoice;
         return (invoice, null);

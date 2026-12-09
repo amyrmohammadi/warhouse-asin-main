@@ -99,10 +99,6 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
             // Track suppliers and invoices created during this transaction, before SaveAsync persists them.
             var supplierCache = new Dictionary<string, Supplier>(StringComparer.Ordinal);
             var invoiceCache = new Dictionary<string, Invoice>(StringComparer.Ordinal);
-            var receiptDate = Invoice.GetReceiptDate(existing is not null && !updateInitial
-                ? existing.EnteredAtUtc : request.EnteredAtUtc);
-            var regroupInvoices = existing is not null && updateInitial &&
-                Invoice.GetReceiptDate(existing.EnteredAtUtc) != receiptDate;
             var itemIndex = 0;
             foreach (var pair in resolvedItems.Data!.Zip(request.Items))
             {
@@ -121,14 +117,13 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                     }
                     supplier = resolvedSupplier.Supplier;
                 }
-                if ((updateInvoice || regroupInvoices) &&
+                if ((updateInvoice) &&
                     source.InvoiceStatus == Domain.Enums.InvoiceStatus.HasInvoice)
                 {
                     var invoiceNumber = Invoice.NormalizeNumber(source.InvoiceNumber!);
                     var oldInvoice = oldItem?.InvoiceId is Guid oldInvoiceId
                         ? await unitOfWork.Repository<Invoice>().GetByIdAsync(oldInvoiceId, cancellationToken) : null;
-                    // Only locked, unchanged rows bypass resolution. Editable rows must
-                    // resolve against the actual invoice day, including legacy links.
+                    // Preserve existing locked links; editable rows resolve to an open invoice.
                     var resolvedInvoice = oldInvoice is { IsLocked: true } && oldInvoice.InvoiceNumber == invoiceNumber &&
                         oldInvoice.SupplierId == source.SupplierId && string.IsNullOrWhiteSpace(source.SupplierTitle) &&
                         Invoice.GetReceiptDate(existing!.EnteredAtUtc) == Invoice.GetReceiptDate(request.EnteredAtUtc)
@@ -137,7 +132,6 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                         invoiceNumber,
                         source.SupplierId,
                         source.SupplierTitle,
-                        receiptDate,
                         supplierCache,
                         invoiceCache,
                         cancellationToken);
@@ -286,8 +280,8 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
                 tracked!.Update(
                     updateWarehouse ? item.Warehouse?.Id : old.WarehouseId,
                     updateInvoice ? item.InvoiceStatus : old.InvoiceStatus,
-                    updateInvoice || regroupInvoices ? item.Invoice?.Id : old.InvoiceId,
-                    updateInvoice || regroupInvoices ? item.Invoice : old.Invoice,
+                    updateInvoice ? item.Invoice?.Id : old.InvoiceId,
+                    updateInvoice ? item.Invoice : old.Invoice,
                     updateReceipt ? item.ReceiptNumber : old.ReceiptNumber,
                     updateInitial ? item.Product.Quantity : old.Quantity,
                     updateInitial ? item.Product.RequestNumber : old.RequestNumber,
@@ -435,7 +429,6 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
         string invoiceNumber,
         Guid? supplierId,
         string? supplierTitle,
-        DateOnly receiptDate,
         IDictionary<string, Supplier> supplierCache,
         IDictionary<string, Invoice> invoiceCache,
         CancellationToken cancellationToken)
@@ -452,7 +445,7 @@ internal sealed class CreateGoodsReceiptCommandHandler(IUnitOfWork<Guid> unitOfW
 
         var resolvedSupplierId = resolvedSupplier.Supplier?.Id;
         return await Invoices.ReceiptInvoiceResolver.ResolveAsync(unitOfWork, invoiceNumber,
-            resolvedSupplierId, receiptDate, invoiceCache, cancellationToken);
+            resolvedSupplierId, invoiceCache, cancellationToken);
     }
 
     private static string NormalizeSupplierTitle(string value) =>

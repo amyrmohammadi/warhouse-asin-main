@@ -257,7 +257,7 @@ const columns: Record<TableMode, ColumnsConfig[]> = {
     { data: 'issueNumber', name: 'issueNumber', title: 'کد خروج', className: 'all' },
     { data: 'issueDescription', name: 'issueDescription', title: 'توضیحات کلی', className: 'min-tablet-p inventory-wide-column', orderable: false },
     { data: 'productCode', name: 'productCode', title: 'کد کالا', className: 'min-tablet-l' },
-    { data: 'productTitle', name: 'productTitle', title: 'عنوان کالا', className: 'all inventory-product-title-column' },
+    { data: 'productTitle', name: 'productTitle', title: 'عنوان کالا', className: 'min-tablet-p inventory-product-title-column' },
     { data: 'quantity', name: 'quantity', title: 'تعداد', className: 'min-tablet-l text-bold' },
     { data: 'warehouseTitle', name: 'warehouseTitle', title: 'انبار خروج', className: 'min-tablet-l', defaultContent: '', orderable: false },
     { data: 'assetNumber', name: 'assetNumber', title: 'شماره اموال', className: 'min-tablet-l' },
@@ -563,7 +563,7 @@ function closeHistory(): void { historyChannel.abort(); historyOpen.value = fals
                               @update:mode="tableMode = $event as TableMode" @create="openCreate" @import="onImportFile" @export="exportItems"
                               @print="printItems" @toggle-column="toggleColumn" @toggle-column-menu="toggleMenu">
           <template v-if="canFinalize || canReopen" #create-actions>
-            <button class="btn btn-outline-success btn-sm" type="button" :disabled="finalizationBusy"
+            <button class="btn btn-outline-success btn-sm" type="button" title="تأیید نهایی اسناد" aria-label="تأیید نهایی اسناد" :disabled="finalizationBusy"
                     @click="finalizationOpen = true">
               <i class="las la-check-circle" aria-hidden="true"></i>
               <span>تأیید نهایی اسناد</span>
@@ -632,7 +632,7 @@ function closeHistory(): void { historyChannel.abort(); historyOpen.value = fals
           </template>
         </DataTableFilters>
 
-        <div ref="tableContainer" class="users-table-container inventory-table-container"
+        <div ref="tableContainer" class="users-table-container inventory-table-container p-2"
              :class="`inventory-table-container--${tableMode}`">
           <DataTable :key="tableMode" ref="table" :options="tableOptionsByMode[tableMode]"
                      class="display responsive nowrap table-striped table table-sm users-table inventory-data-table">

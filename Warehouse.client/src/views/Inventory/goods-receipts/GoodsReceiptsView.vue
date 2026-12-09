@@ -274,8 +274,8 @@ function receiptItemsTooltip(items: GoodsReceipt['items']): string {
 const columns: Record<TableMode, ColumnsConfig[]> = {
   receipts: [
     rowNumber,
-    { data: 'enteredAtUtc', name: 'enteredAtUtc', title: 'تاریخ ورود', className: 'all text-bold inventory-date-column' },
-    { data: 'pageNumber', name: 'pageNumber', title: 'شماره صفحه', className: 'min-tablet-l' },
+    { data: 'enteredAtUtc', name: 'enteredAtUtc', title: 'تاریخ ورود', className: 'min-tablet-p text-bold inventory-date-column' },
+    { data: 'pageNumber', name: 'pageNumber', title: 'شماره صفحه', className: 'all inventory-page-number' },
     { data: 'delivererFullName', name: 'delivererFullName', title: 'تحویل‌دهنده', className: 'min-tablet-l' },
     { data: 'items', name: 'itemCount', title: 'تعداد کالا', className: 'min-tablet-l text-bold', orderable: false },
     { data: 'items', name: 'itemTitles', title: 'اقلام', className: 'all inventory-receipt-items-column', orderable: false, searchable: false },
@@ -284,8 +284,8 @@ const columns: Record<TableMode, ColumnsConfig[]> = {
   ],
   items: [
     rowNumber,
-    { data: 'pageNumber', name: 'pageNumber', title: 'شماره صفحه', className: 'min-tablet-l' },
-    { data: 'enteredAtUtc', name: 'enteredAtUtc', title: 'تاریخ', className: 'all text-bold inventory-date-column' },
+    { data: 'pageNumber', name: 'pageNumber', title: 'شماره صفحه', className: 'all inventory-page-number' },
+    { data: 'enteredAtUtc', name: 'enteredAtUtc', title: 'تاریخ', className: 'min-tablet-p text-bold inventory-date-column' },
     { data: 'productTitle', name: 'productTitle', title: 'عنوان کالا', className: 'all inventory-product-title-column' },
     { data: 'productCode', name: 'productCode', title: 'کد کالا', className: 'min-tablet-l' },
     { data: 'quantity', name: 'quantity', title: 'تعداد', className: 'min-tablet-l text-bold' },
@@ -529,7 +529,8 @@ onBeforeUnmount(() => {
                               :columns="toggleable[tableMode]" :is-column-visible="isColumnVisible"
                               :column-menu-open="menuOpen"
                               @update:mode="changeTableMode($event as TableMode)"
-                              @create="openCreate" @export="exportItems" @print="printItems" @import="onImportFile"
+                              @create="openCreate" @export="exportItems" @print="printItems"
+                              @import="onImportFile"
                               @toggle-column="toggleColumn" @toggle-column-menu="toggleMenu" />
       </div>
 
@@ -592,7 +593,7 @@ onBeforeUnmount(() => {
           </template>
         </DataTableFilters>
 
-        <div ref="tableContainer" class="users-table-container inventory-table-container"
+        <div ref="tableContainer" class="users-table-container p-2 inventory-table-container"
              :class="`inventory-table-container--${tableMode}`" @wheel="onTableWheel">
           <!-- thead لازم نیست: DataTables سرستون‌ها را از title ستون‌ها می‌سازد -->
           <DataTable :key="tableMode" ref="table" :options="tableOptionsByMode[tableMode]"
@@ -600,9 +601,11 @@ onBeforeUnmount(() => {
             <template #column-enteredAtUtc="{ cellData }">
               <strong class="text-black">{{ formatPersianDate(cellData) }}</strong>
             </template>
-            <template #column-pageNumber="{ cellData }"><span dir="ltr">{{ cellData }}</span></template>
+            <template #column-pageNumber="{ cellData }">
+            <span dir="ltr">{{ cellData }}</span></template>
             <template #column-itemCount="{ cellData }">
-              <span class="badge light badge-info">{{ (cellData as GoodsReceipt['items']).length }} کالا</span>
+              <span class="badge light badge-info">
+              {{ (cellData as GoodsReceipt['items']).length }} کالا</span>
             </template>
             <template #column-itemTitles="{ cellData }">
               <span class="receipt-item-titles" tabindex="0"
@@ -655,7 +658,12 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.goods-receipts-page :deep(.inventory-receipt-items-column) { max-width: 30rem; min-width: 10rem; width: 28%; }
+.goods-receipts-page :deep(.inventory-receipt-items-column)
+{
+    max-width: 30rem;
+    min-width: 10rem;
+    width: 28%;
+}
 .receipt-item-titles {
   display: block;
   max-width: 100%;

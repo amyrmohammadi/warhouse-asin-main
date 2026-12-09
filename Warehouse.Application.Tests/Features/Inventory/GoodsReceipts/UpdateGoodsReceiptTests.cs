@@ -165,10 +165,12 @@ public sealed class UpdateGoodsReceiptTests
 
     [Theory]
     [InlineData(true, 0, false)]
-    [InlineData(false, 1, false)]
+    [InlineData(false, 1, true)]
     [InlineData(false, 0, true)]
-    public async Task UpdateInvoice_MatchesNumberSupplierAndReceiptDay(
-        bool differentSupplier, int dayDifference, bool reuseInvoice)
+    [InlineData(false, -10, true)]
+    [InlineData(false, 0, false, true)]
+    public async Task UpdateInvoice_MatchesNumberSupplierAndOpenStatus_RegardlessOfReceiptDay(
+        bool differentSupplier, int dayDifference, bool reuseInvoice, bool locked = false)
     {
         await using var context = new ApplicationTestContext();
         var warehouse = new StorageWarehouse("انبار", null);
@@ -182,6 +184,7 @@ public sealed class UpdateGoodsReceiptTests
         var selectedSupplier = differentSupplier ? secondSupplier : firstSupplier;
         var selectedInvoice = new Invoice("EXISTING-INVOICE", selectedSupplier.Id,
             Invoice.GetReceiptDate(enteredAt).AddDays(dayDifference));
+        if (locked) selectedInvoice.UpdateDetails(null, null, InvoiceProcessingStatus.SentToFinance);
         typeof(Product).GetProperty(nameof(Product.UnitOfMeasure))!.SetValue(product, unit);
         typeof(Invoice).GetProperty(nameof(Invoice.Supplier))!.SetValue(oldInvoice, firstSupplier);
         typeof(Invoice).GetProperty(nameof(Invoice.Supplier))!.SetValue(selectedInvoice, selectedSupplier);
@@ -217,12 +220,13 @@ public sealed class UpdateGoodsReceiptTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(reuseInvoice, selectedInvoice.Id == item.InvoiceId);
+        Assert.False(item.Invoice!.IsLocked);
         Assert.Equal("EXISTING-INVOICE", item.Invoice?.InvoiceNumber);
         Assert.Equal(firstSupplier.Id, item.Invoice?.SupplierId);
         Assert.Equal("OLD-INVOICE", oldInvoice.InvoiceNumber);
         Assert.Equal(firstSupplier.Id, oldInvoice.SupplierId);
         Assert.Equal(selectedSupplier.Id, selectedInvoice.SupplierId);
-        Assert.Equal(Invoice.GetReceiptDate(enteredAt), item.Invoice?.ReceiptDate);
+        Assert.Equal(reuseInvoice ? selectedInvoice.ReceiptDate : null, item.Invoice?.ReceiptDate);
         Assert.Equal(reuseInvoice ? 2 : 3, invoices.Entities.Count());
     }
 

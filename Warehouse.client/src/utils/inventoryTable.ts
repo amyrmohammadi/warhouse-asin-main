@@ -1,5 +1,5 @@
 import type { ColumnsConfig, Config } from 'datatables.net'
-import DataTablesCore from 'datatables.net-bs4'
+import { mobileTableColumns, responsiveDetailsColumn, responsiveTableDetails } from './responsiveTable'
 
 interface InventoryTableOptions {
   ajax: Config['ajax']
@@ -18,7 +18,7 @@ export function createInventoryTableOptions(o: InventoryTableOptions): Config {
   const orderIndex = o.order ? o.columns.findIndex(column => column.name === o.order!.name) : -1
   return {
     ajax: o.ajax,
-    columns: o.columns,
+    columns: [...mobileTableColumns(o.columns), responsiveDetailsColumn],
     serverSide: true,
     processing: true,
     searching: false,
@@ -28,9 +28,7 @@ export function createInventoryTableOptions(o: InventoryTableOptions): Config {
     lengthMenu: [10,20, 50, 100,200,500],
     autoWidth: false,
     pagingType: 'full_numbers',
-    responsive: {
-      details: { type: 'inline', renderer: DataTablesCore.Responsive.renderer.listHiddenNodes() },
-    },
+    responsive: responsiveTableDetails(),
     drawCallback: o.onDraw,
     initComplete: o.onInit,
     layout: {

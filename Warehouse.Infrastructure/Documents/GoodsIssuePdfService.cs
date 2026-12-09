@@ -582,8 +582,8 @@ public sealed class GoodsIssuePdfService(IExcelToPdfService excelToPdfService) :
     private const int FirstDataRow = 9;
     private const int MaxProductCharsPerLine = 32;      // تعداد کاراکتر هر خط ستون کالا با فونت ۲۴؛ با عرض ستون‌ها تنظیم شود
     private const int MaxDescriptionCharsPerLine = 70;  // تعداد کاراکتر هر خط ستون توضیحات با فونت ۲۴؛ با آزمایش تنظیم شود
-    private const double LineFactor = 1.15;   // ارتفاع هر خط نسبت به اندازه‌ی فونت
-    private const double RowPadding = 25.0;
+    private const double LineFactor = 1.6;   // ارتفاع هر خط نسبت به اندازه‌ی فونت
+    private const double RowPadding = 35.0;
     private static readonly string[] DataColumns = ["A", "B", "D", "E", "F"];
     private static readonly string[] AllColumns = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"];
     private static readonly int[] FontSizes = [24, 20, 16, 14, 12, 10];

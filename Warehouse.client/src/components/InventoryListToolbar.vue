@@ -98,18 +98,18 @@ function onFileChange(event: Event): void {
   <div v-if="canCreate || canExport || canImport || canPrint || $slots['create-actions']" class="inventory-mobile-actions" role="toolbar"
        :aria-label="`عملیات ${entityLabel}`">
     <slot name="create-actions" />
-    <button v-if="canCreate" class="btn btn-primary" type="button" :disabled="createDisabled" @click="emit('create')">
+    <button v-if="canCreate" class="btn btn-primary" type="button" :title="createLabel" :aria-label="createLabel" :disabled="createDisabled" @click="emit('create')">
       <i class="las la-plus" aria-hidden="true"></i><span>{{ createLabel }}</span>
     </button>
-    <button v-if="canExport" class="btn btn-outline-success" type="button" :disabled="exporting" @click="emit('export')">
+    <button v-if="canExport" class="btn btn-outline-success" type="button" title="خروجی Excel" aria-label="خروجی Excel" :disabled="exporting" @click="emit('export')">
       <span v-if="exporting" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
       <i v-else class="las la-file-excel" aria-hidden="true"></i><span>خروجی Excel</span>
     </button>
-    <button v-if="canPrint" class="btn btn-outline-primary" type="button" :disabled="printing" @click="emit('print')">
+    <button v-if="canPrint" class="btn btn-outline-primary" type="button" title="چاپ" aria-label="چاپ" :disabled="printing" @click="emit('print')">
       <span v-if="printing" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
       <i v-else class="las la-print" aria-hidden="true"></i><span>چاپ</span>
     </button>
-    <button v-if="canImport" class="btn btn-outline-primary" type="button" @click="fileInput?.click()">
+    <button v-if="canImport" class="btn btn-outline-primary" type="button" title="ایمپورت" aria-label="ایمپورت" @click="fileInput?.click()">
       <i class="las la-file-import" aria-hidden="true"></i><span>ایمپورت</span>
     </button>
   </div>

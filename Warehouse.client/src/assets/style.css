@@ -157,3 +157,57 @@
   z-index: 2 !important;
   color: #392b59 !important;
 }
+
+@media (max-width: 767px) {
+  body table.dataTable > thead > tr > th,
+  body table.dataTable > tbody > tr > td,
+  body .inventory-data-page .inventory-table-container table.inventory-data-table > thead > tr > th,
+  body .inventory-data-page .inventory-table-container table.inventory-data-table > tbody > tr > td {
+    border: 1px solid var(--border-color) !important;
+    border-inline-start: 1px solid var(--border-color) !important;
+  }
+  body table.dataTable.dtr-column > tbody > tr > td.dtr-control,
+  body .inventory-data-page .inventory-table-container table.inventory-data-table.dtr-column > tbody > tr > td.dtr-control {
+    padding-left: 18px !important;
+    padding-right: 8px !important;
+  }
+  .table-details-toggle { margin-left: 0; }
+}
+
+@media (max-width: 767px) {
+  .inventory-table-container .dt-layout-table > div,
+  body table.dataTable { border: 0 !important; }
+  body table.dataTable > thead > tr > th:not([style*="display: none"]) ~ th:not([style*="display: none"]),
+  body table.dataTable > tbody > tr:not(.child) > td:not([style*="display: none"]) ~ td:not([style*="display: none"]),
+  body .inventory-data-page .inventory-table-container table.inventory-data-table > thead > tr > th:not([style*="display: none"]) ~ th:not([style*="display: none"]),
+  body .inventory-data-page .inventory-table-container table.inventory-data-table > tbody > tr:not(.child) > td:not([style*="display: none"]) ~ td:not([style*="display: none"]) {
+    border-inline-start: 1px solid var(--border-color) !important;
+  }
+  body table.dataTable.dtr-column > thead > tr > th.control,
+  body table.dataTable.dtr-column > tbody > tr > td.dtr-control {
+    width: 56px !important;
+    min-width: 56px !important;
+    box-sizing: border-box;
+  }
+}
+
+/* Reserve the control column itself; padding alone cannot widen a fixed table. */
+body table.dataTable.dtr-column > thead > tr > th.control,
+body table.dataTable.dtr-column > tbody > tr > td.dtr-control,
+body .inventory-data-page .inventory-table-container table.inventory-data-table.dtr-column > thead > tr > th.control,
+body .inventory-data-page .inventory-table-container table.inventory-data-table.dtr-column > tbody > tr > td.dtr-control {
+  width: 56px !important;
+  min-width: 56px !important;
+  box-sizing: border-box;
+  padding: 5px 12px !important;
+  text-align: center !important;
+}
+body table.dataTable.dtr-column td.dtr-control > .table-details-toggle {
+  display: flex;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  margin: 0 auto !important;
+  position: static;
+  transform: none;
+}

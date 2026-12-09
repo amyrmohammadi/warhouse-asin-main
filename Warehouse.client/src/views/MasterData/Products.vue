@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { mobileTableColumns, responsiveDetailsColumn, responsiveTableDetails } from '@/utils/responsiveTable'
+
 import { toTypedSchema } from '@vee-validate/zod'
 import type { AjaxCallback, AjaxData, ColumnsConfig, Config } from 'datatables.net'
 import DataTablesCore from 'datatables.net-bs4'
@@ -242,7 +244,7 @@ if (canManage) {
 
 const options: Config = {
   ajax: loadProducts,
-  columns,
+  columns: [...mobileTableColumns(columns), responsiveDetailsColumn],
   serverSide: true,
   processing: true,
   searching: false,
@@ -253,12 +255,7 @@ const options: Config = {
   pagingType: 'full_numbers',
   infoCallback: (_settings, start, end, _max, total) =>
     total === 0 ? '۰ از ۰' : `${start}${start === end ? '' : `–${end}`} از ${total}`,
-  responsive: {
-    details: {
-      type: 'inline',
-      renderer: DataTablesCore.Responsive.renderer.listHiddenNodes(),
-    },
-  },
+  responsive: responsiveTableDetails(),
   layout: {
     topStart: null,
     topEnd: null,

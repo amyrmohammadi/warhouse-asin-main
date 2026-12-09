@@ -532,7 +532,17 @@ onBeforeUnmount(() => {
                               @create="openCreate"
                               :is-column-visible="isColumnVisible" :column-menu-open="menuOpen"
                               @update:mode="tableMode = $event as TableMode"
-                              @toggle-column="toggleColumn" @toggle-column-menu="toggleMenu" />
+                              @toggle-column="toggleColumn" @toggle-column-menu="toggleMenu">
+          <template v-if="canPrint" #create-actions>
+            <button type="button" class="btn btn-primary d-md-none" title="چاپ فاکتورهای انتخاب‌شده" :aria-label="'چاپ ' + selected.length + ' فاکتور انتخاب‌شده'"
+                    :disabled="printing || !selected.length" @click="openPrint">
+              <span v-if="printing" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+              <i v-else class="las la-print" aria-hidden="true"></i>
+            </button>
+            <button v-if="selected.length" type="button" class="btn btn-outline-danger d-md-none" title="پاک‌کردن انتخاب فاکتورها" aria-label="پاک‌کردن انتخاب فاکتورها"
+                    :disabled="printing" @click="clearSelection"><i class="las la-times" aria-hidden="true"></i></button>
+          </template>
+        </InventoryListToolbar>
       </div>
 
       <div class="card-body">
@@ -625,6 +635,10 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+@media (max-width: 767px) {
+  .invoice-print-actions { display: none !important; }
+}
+
 
 .invoice-print-actions 
 { 

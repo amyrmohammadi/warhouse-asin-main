@@ -1389,8 +1389,8 @@ select.form-control[size] {
 }
 .content-body .container-fluid, .content-body .container-sm, .content-body .container-md, .content-body .container-lg, .content-body .container-xl {
   padding-top: 0px;
-  padding-right: 20px;
-  padding-left: 20px;
+  padding-right: 10px;
+  padding-left: 10px;
 }
 .card{
     box-shadow:none !important;
@@ -1987,4 +1987,165 @@ table.dataTable tbody tr:nth-child(even) > td {
 }
 .min-desktop{
     font-size:12px;
+}
+
+/* Separate responsive control, at the end of each RTL table row. */
+table.dataTable.dtr-column > tbody > tr > td.dtr-control {
+  position: relative;
+  min-width: 1.75rem;
+  padding: .5rem !important;
+  cursor: pointer;
+}
+table.dataTable.dtr-column > tbody > tr > td.dtr-control::before {
+  position: absolute;
+  right: .5rem;
+  left: auto;
+  top: auto;
+  bottom: .5rem;
+  margin: 0;
+  transform: none;
+}
+
+/* Compact, edge-aligned responsive details across all list tables. */
+table.dataTable > tbody > tr.child ul.dtr-details {
+  display: block;
+  margin: 0;
+}
+table.dataTable > tbody > tr.child ul.dtr-details > li {
+  display: grid;
+  direction: rtl;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: .5rem;
+  padding: .2rem 0;
+}
+table.dataTable > tbody > tr.child ul.dtr-details > li > .dtr-title {
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+table.dataTable > tbody > tr.child ul.dtr-details > li > .dtr-data {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Clear down/up chevrons instead of the default solid triangle. */
+table.dataTable.dtr-column > tbody > tr > td.dtr-control::before,
+table.dataTable.dtr-column > tbody > tr.dtr-expanded > td.dtr-control::before {
+  content: '';
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border: 0 !important;
+  border-right: 2px solid var(--primary) !important;
+  border-bottom: 2px solid var(--primary) !important;
+  right: .65rem;
+  bottom: .75rem;
+  transform: rotate(45deg);
+  transition: transform .15s ease;
+}
+table.dataTable.dtr-column > tbody > tr.dtr-expanded > td.dtr-control::before {
+  transform: rotate(225deg);
+}
+table.dataTable > tbody > tr.child ul.dtr-details {
+  box-sizing: border-box;
+  padding: 5px;
+}
+@media (max-width: 767px) {
+  table.dataTable > tbody > tr.child .dtr-data > .d-flex {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .inventory-data-page .inventory-table-container table.dataTable > tbody > tr.child > td {
+    padding: 5px !important;
+  }
+}
+
+table.dataTable > thead > tr > th,
+table.dataTable > tbody > tr > td { min-width: 20px; }
+@media (max-width: 767px) {
+  .inventory-mobile-actions .btn > span:not(.spinner-border) { display: none; }
+  .inventory-mobile-actions .btn { min-width: 20px; }
+  .inventory-mobile-actions .btn > i { font-size: 1.3rem; margin: 0 !important; }
+}
+
+
+.users-table-container{
+    padding:10PX !important;
+}
+
+/* Hidden columns retain cell classes on their detail rows: reset those widths. */
+table.dataTable > tbody > tr.child ul.dtr-details > li {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  box-sizing: border-box;
+  text-align: right !important;
+}
+table.dataTable > tbody > tr.child ul.dtr-details > li > .dtr-title {
+  width: 100%;
+  min-width: 0 !important;
+  text-align: right !important;
+}
+table.dataTable > tbody > tr.child ul.dtr-details > li > .dtr-data {
+  display: flex !important;
+  direction: ltr;
+  align-items: center;
+  justify-content: flex-start !important;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+  text-align: left !important;
+}
+table.dataTable > tbody > tr.child .dtr-data > * {
+  margin-inline: 0 !important;
+}
+table.dataTable > tbody > tr.child .dtr-data > .invoice-receipt-numbers,
+table.dataTable > tbody > tr.child .dtr-data > .d-flex {
+  direction: ltr;
+  justify-content: flex-start !important;
+  width: auto !important;
+}
+table.dataTable.dtr-column > tbody > tr > td.dtr-control::before,
+.inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > td.dtr-control::before {
+  display: none !important;
+}
+table.dataTable.dtr-column > tbody > tr > td.dtr-control {
+  min-width: 36px;
+  width: 36px;
+  padding: 5px !important;
+  text-align: right !important;
+  vertical-align: middle !important;
+}
+.table-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: .4rem;
+  background: var(--surface);
+  color: var(--primary);
+  cursor: pointer;
+}
+.table-details-toggle i { font-size: 16px; transition: transform .15s ease; }
+tr.dtr-expanded .table-details-toggle i { transform: rotate(180deg); }
+.table-details-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Suppress generated arrows for both Responsive control class names/states. */
+body table.dataTable.dtr-column > tbody > tr > td.control::before,
+body table.dataTable.dtr-column > tbody > tr > td.control::after,
+body table.dataTable.dtr-column > tbody > tr > td.dtr-control::before,
+body table.dataTable.dtr-column > tbody > tr > td.dtr-control::after,
+body .inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > td.control::before,
+body .inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > td.control::after,
+body .inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > td.dtr-control::before,
+body .inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > td.dtr-control::after {
+  content: none !important;
+  display: none !important;
+  border: 0 !important;
 }

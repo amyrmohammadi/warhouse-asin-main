@@ -39,27 +39,25 @@
   }
   .inventory-data-page > .card > .card-body { padding: .75rem; }
 
-  .inventory-table-container .dt-layout-table > div { border: 0 !important; border-radius: 0; overflow: visible; }
+  .inventory-table-container .dt-layout-table > div { overflow: visible; }
   .inventory-table-container table.dataTable { table-layout: fixed; width: 100% !important; }
   .inventory-table-container--items .inventory-date-column { width: 8rem !important; }
   .inventory-table-container--items .inventory-product-title-column {
     max-width: 200px !important; text-align: right !important;
     white-space: nowrap !important; width: 200px !important;
   }
-  .inventory-table-container table.dataTable > thead > tr > th,
-  .inventory-table-container table.dataTable > tbody > tr > td { border: 0 !important; }
-  .inventory-table-container table.dataTable > thead > tr > th::before,
-  .inventory-table-container table.dataTable > tbody > tr > td::before { display: none !important; }
+  .inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > td.dtr-control::before,
+  .inventory-table-container table.dataTable.dtr-column.collapsed > tbody > tr > th.dtr-control::before,
   .inventory-table-container table.dataTable.dtr-inline.collapsed > tbody > tr > td.dtr-control::before,
   .inventory-table-container table.dataTable.dtr-inline.collapsed > tbody > tr > th.dtr-control::before {
     background: transparent !important; border-radius: 0 !important; box-shadow: none !important; display: inline-block !important;
   }
   .inventory-table-container table.dataTable > tbody > tr.child > td {
-    background: var(--body-bg); padding: .35rem .55rem .65rem !important;
+    background: var(--body-bg); padding: 5px !important;
   }
   .inventory-table-container table.dataTable > tbody > tr.child ul.dtr-details { display: block; margin: 0; width: 100%; }
   .inventory-table-container table.dataTable > tbody > tr.child ul.dtr-details > li {
-    align-items: start; display: grid; gap: .75rem; grid-template-columns: 6.5rem minmax(0, 1fr); padding: .55rem .2rem;
+    align-items: start; display: grid; gap: .5rem; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: .2rem 0;
   }
   .inventory-table-container table.dataTable > tbody > tr.child ul.dtr-details > li:last-child { border-bottom: 0; }
   .inventory-data-page .dt-container .dt-layout-row:last-child { align-items: stretch; gap: .65rem; }

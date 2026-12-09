@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { mobileTableColumns, responsiveDetailsColumn, responsiveTableDetails } from '@/utils/responsiveTable'
+
 import DataTable from 'datatables.net-vue3'
 import DataTablesCore from 'datatables.net-bs4'
 import type { AjaxCallback, AjaxData, ColumnsConfig, Config } from 'datatables.net'
@@ -112,7 +114,7 @@ if (canManageRolePolicies || canManageRoles) {
 
 const options: Config = {
   ajax: loadRoles,
-  columns,
+  columns: [...mobileTableColumns(columns), responsiveDetailsColumn],
   serverSide: true,
   processing: true,
   searching: false,
@@ -123,12 +125,7 @@ const options: Config = {
   pagingType: 'full_numbers',
   infoCallback: (_settings, start, end, _max, total) =>
     total === 0 ? '۰ از ۰' : `${start}${start === end ? '' : `–${end}`} از ${total}`,
-  responsive: {
-    details: {
-      type: 'inline',
-      renderer: DataTablesCore.Responsive.renderer.listHiddenNodes(),
-    },
-  },
+  responsive: responsiveTableDetails(),
   layout: {
     topStart: null,
     topEnd: null,
